@@ -96,4 +96,81 @@ final class MarkdownRendererTest extends TestCase
         self::assertStringContainsString('## Warnings', $md);
         self::assertStringContainsString('⚠ Directory scan truncated for uploads.', $md);
     }
+
+    public function test_unknowns_section_renders_after_summary_with_markers(): void
+    {
+        $report = $this->fixture();
+        $report['unknowns'] = array(
+            array('area' => 'custom_code', 'fact' => 'scan truncated', 'why_unknown' => 'budget reached'),
+            array('area' => 'plugins', 'fact' => 'premium plugin present', 'why_unknown' => 'license transferability'),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Unknowns / to confirm', $md);
+        self::assertStringContainsString('⚠ **custom_code** — scan truncated', $md);
+        self::assertStringContainsString('license transferability', $md);
+        self::assertLessThan(strpos($md, '## Unknowns'), strpos($md, '## Summary'));
+        self::assertLessThan(strpos($md, '## Migration flags'), strpos($md, '## Unknowns'));
+    }
+
+    public function test_unknowns_sorted_by_area_then_fact(): void
+    {
+        $report = $this->fixture();
+        $report['unknowns'] = array(
+            array('area' => 'plugins', 'fact' => 'zeta', 'why_unknown' => 'x'),
+            array('area' => 'plugins', 'fact' => 'alpha', 'why_unknown' => 'y'),
+            array('area' => 'code', 'fact' => 'mmm', 'why_unknown' => 'z'),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        // 'code' area sorts before 'plugins'
+        self::assertLessThan(strpos($md, '**plugins**'), strpos($md, '**code**'));
+        // within 'plugins', 'alpha' before 'zeta'
+        self::assertLessThan(strpos($md, 'zeta'), strpos($md, 'alpha'));
+    }
+
+    public function test_unknowns_section_omitted_when_empty(): void
+    {
+        $md = (new MarkdownRenderer())->render($this->fixture());
+        self::assertStringNotContainsString('## Unknowns', $md);
+    }
+
+    public function test_custom_code_section_renders_metrics_and_smells(): void
+    {
+        $report = $this->fixture();
+        $report['code_metrics'] = array(
+            'surface_count' => 1,
+            'targets' => array(
+                'acme-custom' => array(
+                    'php_sloc' => 1200,
+                    'php_raw_lines' => 1800,
+                    'largest_php_file' => array('path' => 'acme.php', 'loc' => 4000),
+                    'files_by_extension' => array('php' => 12, 'js' => 1, 'css' => 0),
+                    'smells' => array('eval' => 2, 'base64_decode' => 0, 'error_suppression' => 5,
+                        'todo_fixme_hack' => 7, 'wpdb_interpolation' => 1),
+                    'maturity' => array('has_composer_json' => false, 'has_tests' => false,
+                        'has_git' => false, 'uses_namespaces' => true, 'strict_types' => false),
+                    'mtime_newest' => 1700000000, 'mtime_oldest' => 1600000000, 'truncated' => false,
+                    'external_coupling' => array('counts' => array('outbound_http' => 3,
+                        'hardcoded_endpoint' => 1, 'credential_assignment' => 1), 'hits' => array()),
+                    'commercial' => false, 'provenance' => 'not_wp_org',
+                ),
+            ),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Custom code', $md);
+        self::assertStringContainsString('acme-custom', $md);
+        self::assertStringContainsString('1200', $md);          // SLOC
+        self::assertStringContainsString('acme.php', $md);       // largest file
+        self::assertStringContainsString('⚠', $md);             // smells flagged
+        self::assertStringContainsString('## External integrations', $md);
+        self::assertStringContainsString('outbound_http', $md);
+    }
+
+    public function test_custom_code_sections_omitted_when_surface_empty(): void
+    {
+        $report = $this->fixture();
+        $report['code_metrics'] = array('surface_count' => 0, 'targets' => array());
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringNotContainsString('## Custom code', $md);
+        self::assertStringNotContainsString('## External integrations', $md);
+    }
 }

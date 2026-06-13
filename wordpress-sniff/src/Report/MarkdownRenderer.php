@@ -20,6 +20,10 @@ final class MarkdownRenderer {
 		}
 		$lines[] = '';
 
+		foreach ( $this->unknownsSection( $report ) as $line ) {
+			$lines[] = $line;
+		}
+
 		$lines[] = '## Migration flags';
 		$lines[] = '';
 		$lines[] = '| signal | value |';
@@ -40,6 +44,14 @@ final class MarkdownRenderer {
 		}
 
 		foreach ( $this->warningsSection( $report ) as $line ) {
+			$lines[] = $line;
+		}
+
+		foreach ( $this->customCodeSection( $report ) as $line ) {
+			$lines[] = $line;
+		}
+
+		foreach ( $this->externalIntegrationsSection( $report ) as $line ) {
 			$lines[] = $line;
 		}
 
@@ -79,6 +91,122 @@ final class MarkdownRenderer {
 			$lines[] = '⚠ ' . $warning;
 		}
 		$lines[] = '';
+		return $lines;
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function unknownsSection( array $report ): array {
+		$unknowns = $report['unknowns'] ?? array();
+		if ( empty( $unknowns ) ) {
+			return array();
+		}
+		$sorted = $unknowns;
+		usort(
+			$sorted,
+			static function ( array $a, array $b ): int {
+				$cmp = strcmp( (string) ( $a['area'] ?? '' ), (string) ( $b['area'] ?? '' ) );
+				if ( 0 !== $cmp ) {
+					return $cmp;
+				}
+				return strcmp( (string) ( $a['fact'] ?? '' ), (string) ( $b['fact'] ?? '' ) );
+			}
+		);
+		$lines   = array();
+		$lines[] = '## Unknowns / to confirm';
+		$lines[] = '';
+		foreach ( $sorted as $entry ) {
+			$lines[] = '- ⚠ **' . ( $entry['area'] ?? '' ) . '** — '
+				. ( $entry['fact'] ?? '' )
+				. ' _(why: ' . ( $entry['why_unknown'] ?? '' ) . ')_';
+		}
+		$lines[] = '';
+		return $lines;
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function customCodeSection( array $report ): array {
+		$targets = $report['code_metrics']['targets'] ?? array();
+		if ( empty( $targets ) ) {
+			return array();
+		}
+		ksort( $targets );
+		$lines   = array();
+		$lines[] = '## Custom code';
+		$lines[] = '';
+		foreach ( $targets as $label => $target ) {
+			$truncated   = ! empty( $target['truncated'] );
+			$smells      = $target['smells'] ?? array();
+			$smell_total = 0;
+			foreach ( $smells as $count ) {
+				$smell_total += (int) $count;
+			}
+			$has_smells = $smell_total > 0;
+			$marker     = ( $truncated || $has_smells ) ? '⚠ ' : '';
+			$lines[]    = '### ' . $marker . $label;
+			$lines[]    = '';
+			$lines[]    = '- SLOC: ' . (int) ( $target['php_sloc'] ?? 0 );
+			$largest    = $target['largest_php_file'] ?? array();
+			$lines[]    = '- Largest PHP file: ' . ( $largest['path'] ?? '' )
+				. ' (' . (int) ( $largest['loc'] ?? 0 ) . ' lines)';
+			$maturity   = $target['maturity'] ?? array();
+			$mat_flags  = array();
+			foreach ( $maturity as $flag => $val ) {
+				if ( true === $val ) {
+					$mat_flags[] = $flag;
+				}
+			}
+			$lines[]     = '- Maturity: ' . ( empty( $mat_flags ) ? 'none' : implode( ', ', $mat_flags ) );
+			$smell_parts = array();
+			foreach ( $smells as $smell_name => $count ) {
+				$smell_parts[] = $smell_name . ': ' . (int) $count;
+			}
+			$smells_prefix = $has_smells ? '⚠ ' : '';
+			$lines[]       = '- Smells: ' . $smells_prefix . implode( ', ', $smell_parts );
+			$lines[]       = '';
+		}
+		return $lines;
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function externalIntegrationsSection( array $report ): array {
+		$targets = $report['code_metrics']['targets'] ?? array();
+		if ( empty( $targets ) ) {
+			return array();
+		}
+		ksort( $targets );
+		$coupled = array();
+		foreach ( $targets as $label => $target ) {
+			$counts = $target['external_coupling']['counts'] ?? array();
+			$total  = 0;
+			foreach ( $counts as $count ) {
+				$total += (int) $count;
+			}
+			if ( $total > 0 ) {
+				$coupled[ $label ] = $counts;
+			}
+		}
+		if ( empty( $coupled ) ) {
+			return array();
+		}
+		$lines   = array();
+		$lines[] = '## External integrations';
+		$lines[] = '';
+		foreach ( $coupled as $label => $counts ) {
+			$any_nonzero = false;
+			foreach ( $counts as $count ) {
+				if ( (int) $count > 0 ) {
+					$any_nonzero = true;
+					break;
+				}
+			}
+			$marker  = $any_nonzero ? '⚠ ' : '';
+			$lines[] = '### ' . $marker . $label;
+			$lines[] = '';
+			foreach ( $counts as $key => $count ) {
+				$lines[] = '- ' . $key . ': ' . (int) $count;
+			}
+			$lines[] = '';
+		}
 		return $lines;
 	}
 
