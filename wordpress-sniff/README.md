@@ -58,6 +58,14 @@ a mild leak vector, so the admin download above is preferred.
   sidebars.
 - Migration flags for common builders, WooCommerce, cache drop-ins, large DB,
   large uploads, and large media libraries.
+- **Custom-code metrics** over the bespoke surface (not-on-wp.org plugins, the
+  active/child theme, mu-plugins): size, PHP SLOC, largest file, maturity flags
+  (composer/tests/git/namespaces/strict types), and quality smell counts.
+- **External-integration signals** — counts and `file:line` locations of outbound
+  HTTP calls, hardcoded endpoints, and credential-shaped assignments.
+- **Unknowns / to confirm** — a derived list of the report's own blind spots
+  (e.g. premium plugin → license transferability unknown; scan truncated →
+  coverage incomplete), for turning into stated assumptions in a quote.
 
 ## Privacy Notes
 
@@ -65,3 +73,7 @@ The report intentionally does not include post content, option values, users,
 emails, auth secrets, salts, cookies, or database credentials. It does include
 filesystem paths and table names because those are useful for migration planning.
 The exact privacy boundary is printed into the report header.
+
+External-integration detection reports **counts and `file:line` locations only** —
+the matched URLs and credential-shaped **values are never emitted**, so a hardcoded
+secret is flagged as a migration landmine without ever leaking the secret itself.
