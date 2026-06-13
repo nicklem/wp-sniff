@@ -4,7 +4,16 @@
     <file>wordpress-sniff</file>
     <arg name="extensions" value="php"/>
     <arg value="ps"/>
-    <rule ref="WordPress-Core"/>
+    <rule ref="WordPress-Core">
+        <!--
+            This plugin deliberately uses a PSR-4 / namespaced OO architecture
+            (see the design spec). WordPress-Core's procedural file- and
+            function-naming conventions do not apply; exclude only those, keeping
+            the security, escaping, SQL, and whitespace value of the standard.
+        -->
+        <exclude name="WordPress.Files.FileName"/>
+        <exclude name="WordPress.NamingConventions.ValidFunctionName"/>
+    </rule>
     <config name="testVersion" value="7.4-"/>
     <rule ref="PHPCompatibilityWP"/>
 </ruleset>
