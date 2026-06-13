@@ -72,4 +72,28 @@ final class MarkdownRendererTest extends TestCase
         self::assertStringContainsString('| ⚠ `large_database` | true |', $md);
         self::assertStringContainsString('| `woocommerce_active` | true |', $md);
     }
+
+    public function test_active_plugins_listed_sorted_by_name(): void
+    {
+        $report = $this->fixture();
+        $report['plugins']['active'] = [
+            ['name' => 'Zebra', 'version' => '1.0'],
+            ['name' => 'Akismet', 'version' => '5.0'],
+        ];
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Plugins', $md);
+        self::assertLessThan(
+            strpos($md, 'Zebra'),
+            strpos($md, 'Akismet')
+        );
+    }
+
+    public function test_warnings_render_with_marker_when_present(): void
+    {
+        $report = $this->fixture();
+        $report['warnings'] = ['Directory scan truncated for uploads.'];
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Warnings', $md);
+        self::assertStringContainsString('⚠ Directory scan truncated for uploads.', $md);
+    }
 }
