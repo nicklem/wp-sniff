@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint + analyze + unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: composer:v2
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+      - name: PHP CodeSniffer
+        run: composer lint
+      - name: PHPStan
+        run: composer analyze
+      - name: PHPUnit (unit)
+        run: composer test
+
+  integration:
+    name: Integration (wp-env)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install wp-env
+        run: npm ci
+      - name: Start wp-env
+        run: npm run wp-env:start
+      - name: Activate plugin
+        run: npm exec wp-env run tests-cli wp plugin activate wordpress-sniff
+      - name: Seed a comment with email + IP (Boundary check is meaningful)
+        run: npm exec wp-env run tests-cli wp comment create --comment_post_ID=1 --comment_author_email=leak@example.com --comment_author_IP=203.0.113.7 --comment_content=seed --porcelain
+      - name: Run integration check
+        run: npm run test:integration
+      - name: Stop wp-env
+        if: always()
+        run: npm run wp-env:stop
