@@ -1,0 +1,10 @@
+{
+    "plugins": [ "./wordpress-sniff" ],
+    "mappings": {
+        "wp-content/sniff-tests": "./tests/integration/wp"
+    },
+    "env": {
+        "development": { "port": 8894, "mysqlPort": 58702 },
+        "tests":       { "port": 8895, "mysqlPort": 58703 }
+    }
+}

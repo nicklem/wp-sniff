@@ -1,0 +1,13 @@
+{
+    "name": "wordpress-sniff-dev",
+    "private": true,
+    "scripts": {
+        "wp-env:start": "wp-env start",
+        "wp-env:stop": "wp-env stop",
+        "wp-env:destroy": "wp-env destroy",
+        "test:integration": "wp-env run tests-cli wp eval-file wp-content/sniff-tests/collector-check.php"
+    },
+    "devDependencies": {
+        "@wordpress/env": "11.5.0"
+    }
+}
