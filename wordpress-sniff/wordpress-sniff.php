@@ -24,6 +24,9 @@ if ( ! defined( 'WP_SNIFF_MAX_SCAN_SECONDS' ) ) {
 if ( ! defined( 'WP_SNIFF_MAX_SCAN_ITEMS' ) ) {
 	define( 'WP_SNIFF_MAX_SCAN_ITEMS', 200000 );
 }
+if ( ! defined( 'WP_SNIFF_MAX_FILE_BYTES' ) ) {
+	define( 'WP_SNIFF_MAX_FILE_BYTES', 2 * 1024 * 1024 );
+}
 
 require __DIR__ . '/src/Autoloader.php';
 ( new WordPressSniff\Autoloader( 'WordPressSniff\\', __DIR__ . '/src' ) )->register();
