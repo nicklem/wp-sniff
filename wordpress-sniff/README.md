@@ -1,36 +1,49 @@
 # WordPress Sniff
 
-Temporary WordPress plugin that exposes a read-only technical report for planning,
-migration scoping, and model-assisted website analysis.
+Temporary WordPress plugin that produces a read-only technical report (Markdown)
+for planning, migration scoping, and model-assisted website analysis. Dependency-
+free: it ships no `vendor/` and uses only read-only WordPress and database APIs.
 
 ## Install
 
-1. Open `wordpress-sniff.php`.
-2. Replace:
+1. Upload the `wordpress-sniff` folder to `wp-content/plugins/`.
+2. Activate **WordPress Sniff** in WP Admin.
+
+## Use (primary): admin download
+
+1. Go to **Tools → WP Sniff** (requires the `manage_options` capability).
+2. Click **Download report (.md)**.
+3. You get `sniff-<host>-<date>.md` — a single Markdown file with a summary block,
+   a `signal: value` migration-flags table, and `⚠` markers on risk findings.
+4. Deactivate and delete the plugin when done (nothing to clean up — see below).
+
+## Use (secondary): token REST endpoint
+
+A token-gated REST endpoint returns the same report as JSON. Token-in-URL is itself
+a mild leak vector, so the admin download above is preferred.
+
+1. In `wordpress-sniff.php`, replace:
 
    ```php
    define('WP_SNIFF_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD');
    ```
 
-   with a strong temporary token.
-3. Upload the `wordpress-sniff` folder to `wp-content/plugins/`.
-4. Activate **WordPress Sniff** in WP Admin.
-5. Fetch:
+   with a strong temporary token (the endpoint refuses to serve until you do).
+2. Fetch:
 
    ```text
    https://example.com/wp-json/wordpress-sniff/v1/report?token=YOUR_TOKEN
    ```
 
-6. Deactivate and delete the plugin when done.
+   Returns `403` for a missing/invalid token, and no-cache headers on success.
 
 ## Behavior
 
-- Does not create settings, options, tables, transients, cron jobs, or activation
-  state.
+- Creates no settings, options, tables, transients, cron jobs, or activation
+  state. Nothing to clean up on delete.
 - Uses only read-only WordPress APIs and read-only database queries.
-- Refuses to serve data if the token is still `CHANGE_ME_BEFORE_UPLOAD`.
-- Returns `403` for missing or invalid tokens.
-- Sends no-cache headers on successful responses.
+- Bounded filesystem scans (time/item caps `WP_SNIFF_MAX_SCAN_SECONDS`,
+  `WP_SNIFF_MAX_SCAN_ITEMS`); truncation is surfaced in the report.
 
 ## Data Included
 
@@ -51,3 +64,4 @@ migration scoping, and model-assisted website analysis.
 The report intentionally does not include post content, option values, users,
 emails, auth secrets, salts, cookies, or database credentials. It does include
 filesystem paths and table names because those are useful for migration planning.
+The exact privacy boundary is printed into the report header.
