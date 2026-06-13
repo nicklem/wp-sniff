@@ -888,7 +888,7 @@ final class Collector {
 		}
 		$php_compat = array(
 			'php_version'                 => PHP_VERSION,
-			'php_is_eol'                  => Compat::phpIsEol( PHP_VERSION, '8.1' ),
+			'php_is_eol'                  => Compat::phpIsEol( PHP_VERSION, '8.2' ),
 			'plugins_requiring_newer_php' => Compat::pluginsRequiringNewerPhp( $plugins_php, PHP_VERSION ),
 		);
 
