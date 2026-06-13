@@ -47,6 +47,33 @@ final class CodeMetricsTest extends TestCase
 		self::assertGreaterThanOrEqual( 1, $m['smells']['wpdb_interpolation'] );
 	}
 
+	// ── Issue 1: item budget exhaustion ─────────────────────────────────────
+	public function test_item_budget_exhaustion_sets_truncated(): void
+	{
+		// max_items = 1 against the multi-file sample tree forces truncation
+		$m = ( new CodeMetrics( 0, 1 ) )->analyzeTarget( $this->fixture( 'sample' ) );
+		self::assertTrue( $m['truncated'] );
+	}
+
+	// ── Issue 2: token-aware smell counters ──────────────────────────────────
+	public function test_smell_counters_are_token_aware_no_false_positives(): void
+	{
+		$m = ( new CodeMetrics() )->analyzeTarget( $this->fixture( 'clean' ) );
+		self::assertSame( 0, $m['smells']['eval'] );
+		self::assertSame( 0, $m['smells']['base64_decode'] );
+		self::assertSame( 0, $m['smells']['error_suppression'] );
+		self::assertSame( 0, $m['smells']['todo_fixme_hack'] );
+	}
+
+	// ── Issue 3: non-existent path ───────────────────────────────────────────
+	public function test_missing_path_returns_zeroed_struct(): void
+	{
+		$m = ( new CodeMetrics() )->analyzeTarget( '/no/such/dir/xyz' );
+		self::assertSame( 0, $m['file_count'] );
+		self::assertSame( 0, $m['php_sloc'] );
+		self::assertFalse( $m['truncated'] );
+	}
+
 	public function test_maturity_flags_and_mtime_range(): void
 	{
 		$dir = sys_get_temp_dir() . '/cm_' . uniqid();

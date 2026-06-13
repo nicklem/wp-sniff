@@ -6,8 +6,16 @@ final class CodeMetrics {
 	/** @var int 0 = use constant/default */
 	private $max_file_bytes;
 
-	public function __construct( int $max_file_bytes = 0 ) {
+	/** @var int 0 = use constant/default */
+	private $max_items;
+
+	/** @var int 0 = use constant/default */
+	private $max_seconds;
+
+	public function __construct( int $max_file_bytes = 0, int $max_items = 0, int $max_seconds = 0 ) {
 		$this->max_file_bytes = $max_file_bytes;
+		$this->max_items      = $max_items;
+		$this->max_seconds    = $max_seconds;
 	}
 
 	private function resolved_max_file_bytes(): int {
@@ -17,14 +25,36 @@ final class CodeMetrics {
 		return defined( 'WP_SNIFF_MAX_FILE_BYTES' ) ? (int) WP_SNIFF_MAX_FILE_BYTES : 2097152;
 	}
 
+	private function resolved_max_items(): int {
+		if ( 0 < $this->max_items ) {
+			return $this->max_items;
+		}
+		return defined( 'WP_SNIFF_MAX_SCAN_ITEMS' ) ? (int) WP_SNIFF_MAX_SCAN_ITEMS : 200000;
+	}
+
+	private function resolved_max_seconds(): int {
+		if ( 0 < $this->max_seconds ) {
+			return $this->max_seconds;
+		}
+		return defined( 'WP_SNIFF_MAX_SCAN_SECONDS' ) ? (int) WP_SNIFF_MAX_SCAN_SECONDS : 8;
+	}
+
 	/**
 	 * Walk a directory and compute all code metrics.
+	 *
+	 * Returns a zeroed struct if $path is not a readable directory.
 	 *
 	 * @param  string $path Absolute path to the directory to analyse.
 	 * @return array<string,mixed>
 	 */
 	public function analyzeTarget( string $path ): array {
-		$max_bytes = $this->resolved_max_file_bytes();
+		if ( ! is_dir( $path ) ) {
+			return $this->zeroed_result();
+		}
+
+		$max_bytes   = $this->resolved_max_file_bytes();
+		$max_items   = $this->resolved_max_items();
+		$max_seconds = $this->resolved_max_seconds();
 
 		// size / file counts
 		$file_count   = 0;
@@ -37,8 +67,13 @@ final class CodeMetrics {
 		$truncated    = false;
 
 		// SLOC
-		$php_sloc         = 0;
-		$php_raw_lines    = 0;
+		$php_sloc      = 0;
+		$php_raw_lines = 0;
+		/**
+		 * 'loc' stores the raw line count (newlines + 1), not SLOC.
+		 * The ambiguous name is intentional: it mirrors the filesystem concept of
+		 * "lines of code" (all lines), not logical source lines.
+		 */
 		$largest_php_file = array(
 			'path' => '',
 			'loc'  => 0,
@@ -67,11 +102,22 @@ final class CodeMetrics {
 		$dir  = new \RecursiveDirectoryIterator( $path, \RecursiveDirectoryIterator::SKIP_DOTS );
 		$iter = new \RecursiveIteratorIterator( $dir, \RecursiveIteratorIterator::SELF_FIRST );
 
+		$items_processed = 0;
+		$started         = microtime( true );
+
 		foreach ( $iter as $file ) {
 			/** @var \SplFileInfo $file */
 			if ( ! $file->isFile() ) {
 				continue;
 			}
+
+			// Budget: item count and elapsed time
+			if ( $items_processed >= $max_items || ( microtime( true ) - $started ) > $max_seconds ) {
+				$truncated = true;
+				break;
+			}
+
+			++$items_processed;
 
 			$file_path = $file->getPathname();
 			$file_size = (int) $file->getSize();
@@ -121,19 +167,21 @@ final class CodeMetrics {
 				);
 			}
 
-			// SLOC + maturity (single tokenizer pass)
-			$php_sloc += $this->analyze_php_tokens( $contents, $uses_namespaces );
+			// SLOC + maturity + token-aware smells (single tokenizer pass)
+			$tokens = token_get_all( $contents );
+
+			$php_sloc += $this->count_sloc_from_tokens( $tokens, $uses_namespaces );
 
 			// strict_types check
 			if ( false !== strpos( $contents, 'declare(strict_types=1)' ) ) {
 				$strict_types = true;
 			}
 
-			// smells
-			$smells['eval']               += substr_count( $contents, 'eval(' );
-			$smells['base64_decode']      += substr_count( $contents, 'base64_decode(' );
-			$smells['error_suppression']  += $this->count_error_suppression( $contents );
-			$smells['todo_fixme_hack']    += $this->count_todo_fixme_hack( $contents );
+			// Token-aware smell detection
+			$smells['eval']               += $this->count_eval_tokens( $tokens );
+			$smells['base64_decode']      += $this->count_base64_decode_tokens( $tokens );
+			$smells['error_suppression']  += $this->count_error_suppression_tokens( $tokens );
+			$smells['todo_fixme_hack']    += $this->count_todo_fixme_hack_tokens( $tokens );
 			$smells['wpdb_interpolation'] += $this->count_wpdb_interpolation( $contents );
 		}
 
@@ -163,15 +211,55 @@ final class CodeMetrics {
 	}
 
 	/**
-	 * Count SLOC and detect namespace usage in one tokenizer pass.
+	 * Return a well-formed zeroed result struct.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function zeroed_result(): array {
+		return array(
+			'file_count'         => 0,
+			'size_bytes'         => 0,
+			'files_by_extension' => array(
+				'php' => 0,
+				'js'  => 0,
+				'css' => 0,
+			),
+			'truncated'          => false,
+			'php_sloc'           => 0,
+			'php_raw_lines'      => 0,
+			'largest_php_file'   => array(
+				'path' => '',
+				'loc'  => 0,
+			),
+			'smells'             => array(
+				'eval'               => 0,
+				'base64_decode'      => 0,
+				'error_suppression'  => 0,
+				'todo_fixme_hack'    => 0,
+				'wpdb_interpolation' => 0,
+			),
+			'maturity'           => array(
+				'has_composer_json' => false,
+				'has_tests'         => false,
+				'has_git'           => false,
+				'uses_namespaces'   => false,
+				'strict_types'      => false,
+			),
+			'mtime_newest'       => 0,
+			'mtime_oldest'       => 0,
+		);
+	}
+
+	/**
+	 * Count SLOC and detect namespace usage from a pre-built token array.
 	 *
 	 * Sets $uses_namespaces to true (by reference) if a T_NAMESPACE token is found.
 	 * Returns SLOC count for the file.
 	 *
-	 * @param  string $contents       PHP source.
-	 * @param  bool   $uses_namespaces Passed by reference; set to true if namespace found.
+	 * @param  array<int,mixed> $tokens         Output of token_get_all().
+	 * @param  bool             $uses_namespaces Passed by reference; set to true if namespace found.
 	 */
-	private function analyze_php_tokens( string $contents, bool &$uses_namespaces ): int {
+	private function count_sloc_from_tokens( array $tokens, bool &$uses_namespaces ): int {
 		$skip = array(
 			T_COMMENT,
 			T_DOC_COMMENT,
@@ -182,7 +270,6 @@ final class CodeMetrics {
 			T_INLINE_HTML,
 		);
 
-		$tokens       = token_get_all( $contents );
 		$current_line = 1;
 		$lines        = array();
 
@@ -205,14 +292,97 @@ final class CodeMetrics {
 		return count( $lines );
 	}
 
-	private function count_error_suppression( string $contents ): int {
-		$count = preg_match_all( '/@[a-zA-Z_\$]/', $contents, $m );
-		return ( false === $count ) ? 0 : $count;
+	/**
+	 * Count T_EVAL tokens (eval language construct) — never inside comments/strings.
+	 *
+	 * @param  array<int,mixed> $tokens Output of token_get_all().
+	 */
+	private function count_eval_tokens( array $tokens ): int {
+		$count = 0;
+		foreach ( $tokens as $tok ) {
+			if ( is_array( $tok ) && T_EVAL === $tok[0] ) {
+				++$count;
+			}
+		}
+		return $count;
 	}
 
-	private function count_todo_fixme_hack( string $contents ): int {
-		$count = preg_match_all( '/\b(TODO|FIXME|HACK)\b/i', $contents, $m );
-		return ( false === $count ) ? 0 : $count;
+	/**
+	 * Count base64_decode calls — token-aware, never inside comments/strings.
+	 *
+	 * Detects a T_STRING token with value 'base64_decode' (case-insensitive)
+	 * immediately followed by '(' (skipping whitespace tokens).
+	 *
+	 * @param  array<int,mixed> $tokens Output of token_get_all().
+	 */
+	private function count_base64_decode_tokens( array $tokens ): int {
+		$count = 0;
+		$n     = count( $tokens );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$tok = $tokens[ $i ];
+			if ( ! is_array( $tok ) ) {
+				continue;
+			}
+			if ( T_STRING !== $tok[0] ) {
+				continue;
+			}
+			if ( 0 !== strcasecmp( 'base64_decode', $tok[1] ) ) {
+				continue;
+			}
+			// Look ahead for '(' skipping whitespace
+			for ( $j = $i + 1; $j < $n; $j++ ) {
+				$next = $tokens[ $j ];
+				if ( is_array( $next ) && T_WHITESPACE === $next[0] ) {
+					continue;
+				}
+				if ( '(' === $next ) {
+					++$count;
+				}
+				break;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Count error-suppression '@' operators — token-aware.
+	 *
+	 * In the token stream, the @ operator appears as the single-char string '@'.
+	 * It does NOT appear as '@' inside T_COMMENT, T_DOC_COMMENT, or string tokens.
+	 *
+	 * @param  array<int,mixed> $tokens Output of token_get_all().
+	 */
+	private function count_error_suppression_tokens( array $tokens ): int {
+		$count = 0;
+		foreach ( $tokens as $tok ) {
+			if ( '@' === $tok ) {
+				++$count;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Count TODO/FIXME/HACK occurrences — only inside comment tokens.
+	 *
+	 * @param  array<int,mixed> $tokens Output of token_get_all().
+	 */
+	private function count_todo_fixme_hack_tokens( array $tokens ): int {
+		$count       = 0;
+		$comment_ids = array( T_COMMENT, T_DOC_COMMENT );
+		foreach ( $tokens as $tok ) {
+			if ( ! is_array( $tok ) ) {
+				continue;
+			}
+			if ( ! in_array( $tok[0], $comment_ids, true ) ) {
+				continue;
+			}
+			$found = preg_match_all( '/\b(TODO|FIXME|HACK)\b/i', $tok[1], $m );
+			if ( false !== $found ) {
+				$count += $found;
+			}
+		}
+		return $count;
 	}
 
 	private function count_wpdb_interpolation( string $contents ): int {
