@@ -45,4 +45,15 @@ final class BoundaryTest extends TestCase
         sort($hits);
         self::assertSame(['email', 'ipv4'], $hits);
     }
+
+    public function test_scan_passes_coupling_counts_and_locations(): void
+    {
+        $safe = array(
+            'external_coupling' => array(
+                'counts' => array('credential_assignment' => 1, 'outbound_http' => 2),
+                'hits' => array(array('type' => 'credential_assignment', 'file' => 'x.php', 'line' => 4)),
+            ),
+        );
+        self::assertSame(array(), Boundary::scanForForbidden($safe));
+    }
 }
