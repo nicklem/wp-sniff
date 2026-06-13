@@ -34,6 +34,8 @@ final class AdminPage {
 		echo '<form method="post" action="' . esc_url( $url ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
 		wp_nonce_field( self::ACTION, self::NONCE );
+		echo '<p><label><input type="checkbox" name="check_updates" value="1" checked="checked" /> ';
+		echo 'Check wp.org for available plugin updates (makes an outbound request)</label></p>';
 		submit_button( 'Download report (.md)' );
 		echo '</form></div>';
 	}
@@ -44,9 +46,10 @@ final class AdminPage {
 		}
 		check_admin_referer( self::ACTION, self::NONCE );
 
-		$report   = ( new Collector() )->collect();
-		$markdown = ( new MarkdownRenderer() )->render( $report );
-		$filename = self::downloadFilename( home_url( '/' ), gmdate( 'Y-m-d' ) );
+		$check_updates = ! empty( $_POST['check_updates'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce already verified by check_admin_referer above
+		$report        = ( new Collector() )->collect( array( 'check_updates' => $check_updates ) );
+		$markdown      = ( new MarkdownRenderer() )->render( $report );
+		$filename      = self::downloadFilename( home_url( '/' ), gmdate( 'Y-m-d' ) );
 
 		nocache_headers();
 		header( 'Content-Type: text/markdown; charset=utf-8' );
