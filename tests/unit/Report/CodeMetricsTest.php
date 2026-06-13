@@ -46,4 +46,27 @@ final class CodeMetricsTest extends TestCase
 		self::assertSame( 3, $m['smells']['todo_fixme_hack'] );
 		self::assertGreaterThanOrEqual( 1, $m['smells']['wpdb_interpolation'] );
 	}
+
+	public function test_maturity_flags_and_mtime_range(): void
+	{
+		$dir = sys_get_temp_dir() . '/cm_' . uniqid();
+		mkdir( $dir . '/tests', 0777, true );
+		mkdir( $dir . '/.git', 0777, true );
+		file_put_contents( $dir . '/composer.json', '{}' );
+		file_put_contents( $dir . '/x.php', "<?php\ndeclare(strict_types=1);\nnamespace Foo;\n" );
+		$m = ( new CodeMetrics() )->analyzeTarget( $dir );
+		self::assertTrue( $m['maturity']['has_composer_json'] );
+		self::assertTrue( $m['maturity']['has_tests'] );
+		self::assertTrue( $m['maturity']['has_git'] );
+		self::assertTrue( $m['maturity']['uses_namespaces'] );
+		self::assertTrue( $m['maturity']['strict_types'] );
+		self::assertGreaterThan( 0, $m['mtime_newest'] );
+		self::assertLessThanOrEqual( $m['mtime_newest'], $m['mtime_oldest'] );
+		// cleanup
+		@unlink( $dir . '/composer.json' );
+		@unlink( $dir . '/x.php' );
+		@rmdir( $dir . '/tests' );
+		@rmdir( $dir . '/.git' );
+		@rmdir( $dir );
+	}
 }
