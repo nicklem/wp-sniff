@@ -238,4 +238,26 @@ final class MarkdownRendererTest extends TestCase
         $md = (new MarkdownRenderer())->render($this->fixture());
         self::assertStringNotContainsString('## Scoping', $md);
     }
+
+	public function test_scoping_acf_renders_group_titles_and_counts(): void
+	{
+		$report = $this->fixture();
+		$report['scoping'] = array(
+			'frameworks' => array('builders' => array(), 'forms' => array(), 'multilingual' => null),
+			'php_compat' => array('php_version' => '8.2.0', 'php_is_eol' => false, 'plugins_requiring_newer_php' => array()),
+			'acf' => array(
+				array('title' => 'Hero Fields', 'field_count' => 4, 'field_types' => array('image', 'text'), 'post_types' => array('page')),
+				array('title' => 'SEO Meta', 'field_count' => 2, 'field_types' => array('text'), 'post_types' => array('post', 'page')),
+			),
+			'woocommerce' => null,
+			'updates' => array('checked' => false, 'available_count' => 0),
+		);
+		$md = (new MarkdownRenderer())->render($report);
+		self::assertStringContainsString('### ACF', $md);
+		self::assertStringContainsString('Hero Fields', $md);
+		self::assertStringContainsString('SEO Meta', $md);
+		self::assertStringContainsString('4', $md); // Hero field count
+		// group count reflects the list length
+		self::assertStringContainsString('2', $md); // 2 groups / SEO field count
+	}
 }

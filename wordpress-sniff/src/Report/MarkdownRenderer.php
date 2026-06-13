@@ -174,9 +174,9 @@ final class MarkdownRenderer {
 		if ( null !== $acf ) {
 			$lines[]     = '### ACF';
 			$lines[]     = '';
-			$group_count = $acf['group_count'] ?? 0;
-			$lines[]     = '- Groups: ' . (int) $group_count;
-			$groups      = $acf['groups'] ?? array();
+			$groups      = is_array( $acf ) ? $acf : array();
+			$group_count = count( $groups );
+			$lines[]     = '- Groups: ' . $group_count;
 			foreach ( $groups as $group ) {
 				$lines[] = '  - ' . ( $group['title'] ?? '' )
 					. ' (' . (int) ( $group['field_count'] ?? 0 ) . ' fields)';
