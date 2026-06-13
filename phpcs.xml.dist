@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<ruleset name="WordPress Sniff">
+    <description>WPCS for the shipped plugin only.</description>
+    <file>wordpress-sniff</file>
+    <arg name="extensions" value="php"/>
+    <arg value="ps"/>
+    <rule ref="WordPress-Core"/>
+    <config name="testVersion" value="7.4-"/>
+    <rule ref="PHPCompatibilityWP"/>
+</ruleset>
