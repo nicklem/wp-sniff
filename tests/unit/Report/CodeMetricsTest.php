@@ -74,6 +74,41 @@ final class CodeMetricsTest extends TestCase
 		self::assertFalse( $m['truncated'] );
 	}
 
+	public function test_external_coupling_counts_and_locations(): void
+	{
+		$m = (new CodeMetrics())->analyzeTarget($this->fixture('coupling'));
+		$c = $m['external_coupling'];
+		self::assertGreaterThanOrEqual(1, $c['counts']['outbound_http']);
+		self::assertGreaterThanOrEqual(1, $c['counts']['hardcoded_endpoint']);
+		self::assertGreaterThanOrEqual(1, $c['counts']['credential_assignment']);
+		foreach ($c['hits'] as $hit) {
+			self::assertSame(array('type', 'file', 'line'), array_keys($hit));
+			self::assertIsInt($hit['line']);
+			self::assertIsString($hit['file']);
+		}
+	}
+
+	public function test_external_coupling_never_emits_matched_values(): void
+	{
+		$m = (new CodeMetrics())->analyzeTarget($this->fixture('coupling'));
+		$blob = json_encode($m);
+		self::assertStringNotContainsString('sk_live_SECRETVALUE123', $blob);
+		self::assertStringNotContainsString('hunter2', $blob);
+		self::assertStringNotContainsString('api.example.com', $blob);
+		self::assertStringNotContainsString('legacy.example.net', $blob);
+		self::assertStringNotContainsString('198.51.100.23', $blob);
+	}
+
+	public function test_external_coupling_key_present_in_zeroed_result(): void
+	{
+		$m = (new CodeMetrics())->analyzeTarget('/no/such/dir/xyz');
+		self::assertArrayHasKey('external_coupling', $m);
+		self::assertSame(0, $m['external_coupling']['counts']['outbound_http']);
+		self::assertSame(0, $m['external_coupling']['counts']['hardcoded_endpoint']);
+		self::assertSame(0, $m['external_coupling']['counts']['credential_assignment']);
+		self::assertSame(array(), $m['external_coupling']['hits']);
+	}
+
 	public function test_maturity_flags_and_mtime_range(): void
 	{
 		$dir = sys_get_temp_dir() . '/cm_' . uniqid();

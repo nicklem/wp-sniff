@@ -88,6 +88,14 @@ final class CodeMetrics {
 			'wpdb_interpolation' => 0,
 		);
 
+		// external coupling
+		$coupling_counts = array(
+			'outbound_http'         => 0,
+			'hardcoded_endpoint'    => 0,
+			'credential_assignment' => 0,
+		);
+		$coupling_hits   = array();
+
 		// maturity
 		$has_composer_json = file_exists( $path . '/composer.json' );
 		$has_tests         = is_dir( $path . '/tests' );
@@ -183,6 +191,14 @@ final class CodeMetrics {
 			$smells['error_suppression']  += $this->count_error_suppression_tokens( $tokens );
 			$smells['todo_fixme_hack']    += $this->count_todo_fixme_hack_tokens( $tokens );
 			$smells['wpdb_interpolation'] += $this->count_wpdb_interpolation( $contents );
+
+			// External-coupling detection
+			$rel_path = ltrim( substr( $file_path, strlen( $path ) ), '/' . DIRECTORY_SEPARATOR );
+			$new_hits = $this->detect_external_coupling( $tokens, $rel_path );
+			foreach ( $new_hits as $hit ) {
+				$coupling_counts[ $hit['type'] ] += 1;
+				$coupling_hits[]                  = $hit;
+			}
 		}
 
 		if ( PHP_INT_MAX === $mtime_oldest ) {
@@ -207,6 +223,10 @@ final class CodeMetrics {
 			),
 			'mtime_newest'       => $mtime_newest,
 			'mtime_oldest'       => $mtime_oldest,
+			'external_coupling'  => array(
+				'counts' => $coupling_counts,
+				'hits'   => $coupling_hits,
+			),
 		);
 	}
 
@@ -247,6 +267,14 @@ final class CodeMetrics {
 			),
 			'mtime_newest'       => 0,
 			'mtime_oldest'       => 0,
+			'external_coupling'  => array(
+				'counts' => array(
+					'outbound_http'         => 0,
+					'hardcoded_endpoint'    => 0,
+					'credential_assignment' => 0,
+				),
+				'hits'   => array(),
+			),
 		);
 	}
 
@@ -393,5 +421,212 @@ final class CodeMetrics {
 			$m
 		);
 		return ( false === $count ) ? 0 : $count;
+	}
+
+	/**
+	 * Detect external-coupling / migration-landmine signals in a token stream.
+	 *
+	 * SECURITY INVARIANT: matched values (URLs, credentials, IPs) are NEVER stored.
+	 * Each returned hit contains ONLY 'type', 'file', and 'line'.
+	 *
+	 * Detection categories:
+	 *   outbound_http        — calls to wp_remote_get/post/request, curl_init, curl_exec,
+	 *                          or file_get_contents/fopen with an http(s):// string argument.
+	 *   hardcoded_endpoint   — http(s):// URL literals (excluding infra/schema hosts),
+	 *                          or bare IPv4 literals.
+	 *   credential_assignment — define('NAME','...') or $var = '...' where NAME matches
+	 *                           /(key|secret|token|password|api)/i and value is a string.
+	 *
+	 * @param  array<int,mixed> $tokens   Output of token_get_all().
+	 * @param  string           $rel_path Path relative to the scan root (for 'file' key).
+	 * @return array<int,array{type:string,file:string,line:int}>
+	 */
+	private function detect_external_coupling( array $tokens, string $rel_path ): array {
+		$hits = array();
+		$n    = count( $tokens );
+
+		/**
+		 * Infra/schema hosts whose http(s):// URLs we intentionally exclude from
+		 * hardcoded_endpoint detection.
+		 */
+		$excluded_hosts = array(
+			'wordpress.org',
+			'w.org',
+			'schema.org',
+			'gmpg.org',
+			'purl.org',
+			'www.w3.org',
+		);
+
+		// Helpers that skip whitespace tokens forward/backward.
+		$next_non_ws = static function ( array $tokens, int $from, int $n ): int {
+			for ( $j = $from; $j < $n; $j++ ) {
+				$t = $tokens[ $j ];
+				if ( is_array( $t ) && T_WHITESPACE === $t[0] ) {
+					continue;
+				}
+				return $j;
+			}
+			return $n;
+		};
+
+		for ( $i = 0; $i < $n; $i++ ) {
+			$tok = $tokens[ $i ];
+
+			// ── Only examine array tokens for most detections ──────────────────
+			if ( ! is_array( $tok ) ) {
+				continue;
+			}
+
+			$tok_id   = $tok[0];
+			$tok_val  = $tok[1];
+			$tok_line = $tok[2];
+
+			// ── outbound_http: direct function calls ────────────────────────────
+			if ( T_STRING === $tok_id ) {
+				$fname = strtolower( $tok_val );
+
+				// wp_remote_get / wp_remote_post / wp_remote_request / curl_init / curl_exec
+				// → report the call site regardless of arguments.
+				if ( in_array( $fname, array( 'wp_remote_get', 'wp_remote_post', 'wp_remote_request', 'curl_init', 'curl_exec' ), true ) ) {
+					// Verify a '(' follows (i.e. it really is a call, not a string value).
+					$j = $next_non_ws( $tokens, $i + 1, $n );
+					if ( $j < $n && '(' === $tokens[ $j ] ) {
+						$hits[] = array(
+							'type' => 'outbound_http',
+							'file' => $rel_path,
+							'line' => $tok_line,
+						);
+					}
+					continue;
+				}
+
+				// file_get_contents / fopen → only if first string arg starts with http:// or https://
+				if ( in_array( $fname, array( 'file_get_contents', 'fopen' ), true ) ) {
+					$j = $next_non_ws( $tokens, $i + 1, $n );
+					if ( $j < $n && '(' === $tokens[ $j ] ) {
+						// Scan ahead for the first string literal argument.
+						$k = $next_non_ws( $tokens, $j + 1, $n );
+						if ( $k < $n && is_array( $tokens[ $k ] ) && T_CONSTANT_ENCAPSED_STRING === $tokens[ $k ][0] ) {
+							// Strip surrounding quotes; check prefix only — never store the value.
+							$str_val = $tokens[ $k ][1];
+							// T_CONSTANT_ENCAPSED_STRING includes the quote chars.
+							// We check strictly the 8–9 chars after the opening quote.
+							$inner_prefix = substr( $str_val, 1, 8 );
+							if ( 0 === strncasecmp( $inner_prefix, 'https://', 8 ) || 0 === strncasecmp( $inner_prefix, 'http://', 7 ) ) {
+								$hits[] = array(
+									'type' => 'outbound_http',
+									'file' => $rel_path,
+									'line' => $tok_line,
+								);
+							}
+							// Discard str_val — never stored in $hits.
+							unset( $str_val, $inner_prefix );
+						}
+					}
+					continue;
+				}
+
+				// ── hardcoded_endpoint: URL inside define() / string literals ─────
+				// (handled via T_CONSTANT_ENCAPSED_STRING below)
+
+				// ── credential_assignment: define('NAME', '...') ─────────────────
+				if ( 'define' === $fname ) {
+					$j = $next_non_ws( $tokens, $i + 1, $n );
+					if ( $j < $n && '(' === $tokens[ $j ] ) {
+						// First arg: the name string.
+						$k = $next_non_ws( $tokens, $j + 1, $n );
+						if ( $k < $n && is_array( $tokens[ $k ] ) && T_CONSTANT_ENCAPSED_STRING === $tokens[ $k ][0] ) {
+							$name_tok = $tokens[ $k ][1];
+							// Strip quotes to get bare name; check pattern; discard value.
+							$bare_name = substr( $name_tok, 1, -1 );
+							if ( 1 === preg_match( '/(key|secret|token|password|api)/i', $bare_name ) ) {
+								// Second arg must be a string literal.
+								$comma_pos = $next_non_ws( $tokens, $k + 1, $n );
+								if ( $comma_pos < $n && ',' === $tokens[ $comma_pos ] ) {
+									$val_pos = $next_non_ws( $tokens, $comma_pos + 1, $n );
+									if ( $val_pos < $n && is_array( $tokens[ $val_pos ] ) && T_CONSTANT_ENCAPSED_STRING === $tokens[ $val_pos ][0] ) {
+										$hits[] = array(
+											'type' => 'credential_assignment',
+											'file' => $rel_path,
+											'line' => $tok_line,
+										);
+									}
+								}
+							}
+							// Discard bare_name and name_tok — not stored in hits.
+							unset( $bare_name, $name_tok );
+						}
+					}
+					continue;
+				}
+			} // end T_STRING block
+
+			// ── credential_assignment: $var = 'string' ──────────────────────────
+			if ( T_VARIABLE === $tok_id ) {
+				$var_name = strtolower( ltrim( $tok_val, '$' ) );
+				if ( 1 === preg_match( '/(key|secret|token|password|api)/i', $var_name ) ) {
+					// Expect '=' then a string literal.
+					$j = $next_non_ws( $tokens, $i + 1, $n );
+					if ( $j < $n && '=' === $tokens[ $j ] ) {
+						$k = $next_non_ws( $tokens, $j + 1, $n );
+						if ( $k < $n && is_array( $tokens[ $k ] ) && T_CONSTANT_ENCAPSED_STRING === $tokens[ $k ][0] ) {
+							$hits[] = array(
+								'type' => 'credential_assignment',
+								'file' => $rel_path,
+								'line' => $tok_line,
+							);
+						}
+					}
+				}
+				// Discard var_name — not stored in hits.
+				unset( $var_name );
+				continue;
+			}
+
+			// ── hardcoded_endpoint: URL and IPv4 literals ───────────────────────
+			if ( T_CONSTANT_ENCAPSED_STRING === $tok_id ) {
+				$str_val = $tok_val;
+				// Strip surrounding quote chars (single or double).
+				$inner = substr( $str_val, 1, -1 );
+				unset( $str_val ); // discard full token value early.
+
+				// URL detection: does the inner value contain http:// or https://?
+				$has_http = ( false !== stripos( $inner, 'http://' ) || false !== stripos( $inner, 'https://' ) );
+				if ( $has_http ) {
+					// Extract host portion only to check exclusion list.
+					// Pattern: https?://([^/:?#\s'"]+)
+					// We only use the match to check the exclusion list, then discard it.
+					if ( 1 === preg_match( '~https?://([^/:?#\s\'"]+)~i', $inner, $host_match ) ) {
+						$host = strtolower( $host_match[1] );
+						unset( $host_match ); // discard capture — only host string kept briefly.
+						if ( ! in_array( $host, $excluded_hosts, true ) ) {
+							$hits[] = array(
+								'type' => 'hardcoded_endpoint',
+								'file' => $rel_path,
+								'line' => $tok_line,
+							);
+						}
+						unset( $host );
+					}
+				}
+
+				// IPv4 detection: bare IPv4 literal in the string.
+				// Pattern matches dotted-quad; we check for match existence only.
+				if ( 1 === preg_match( '/\b(?:\d{1,3}\.){3}\d{1,3}\b/', $inner, $ip_match ) ) {
+					unset( $ip_match ); // discard matched value immediately.
+					$hits[] = array(
+						'type' => 'hardcoded_endpoint',
+						'file' => $rel_path,
+						'line' => $tok_line,
+					);
+				}
+
+				unset( $inner );
+				continue;
+			}
+		} // end token loop
+
+		return $hits;
 	}
 }
