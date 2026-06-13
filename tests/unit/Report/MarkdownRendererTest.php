@@ -51,4 +51,25 @@ final class MarkdownRendererTest extends TestCase
             $renderer->render($this->fixture())
         );
     }
+
+    public function test_flags_render_as_sorted_signal_value_table(): void
+    {
+        $md = (new MarkdownRenderer())->render($this->fixture());
+        self::assertStringContainsString('## Migration flags', $md);
+        self::assertStringContainsString('| signal | value |', $md);
+        self::assertStringContainsString('| `large_database` | false |', $md);
+        self::assertStringContainsString('| `woocommerce_active` | true |', $md);
+        $posLarge = strpos($md, '`large_database`');
+        $posWoo = strpos($md, '`woocommerce_active`');
+        self::assertLessThan($posWoo, $posLarge);
+    }
+
+    public function test_true_risk_flags_get_warning_marker(): void
+    {
+        $report = $this->fixture();
+        $report['migration_flags']['large_database'] = true;
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('| ⚠ `large_database` | true |', $md);
+        self::assertStringContainsString('| `woocommerce_active` | true |', $md);
+    }
 }

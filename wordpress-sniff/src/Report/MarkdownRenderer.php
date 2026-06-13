@@ -21,7 +21,33 @@ final class MarkdownRenderer
         }
         $lines[] = '';
 
+        $lines[] = '## Migration flags';
+        $lines[] = '';
+        $lines[] = '| signal | value |';
+        $lines[] = '| --- | --- |';
+        $flags = $report['migration_flags'] ?? [];
+        ksort($flags);
+        foreach ($flags as $signal => $value) {
+            $rendered = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+            $marked = ($value === true && $this->isRiskFlag($signal))
+                ? '⚠ `' . $signal . '`'
+                : '`' . $signal . '`';
+            $lines[] = '| ' . $marked . ' | ' . $rendered . ' |';
+        }
+        $lines[] = '';
+
         return implode("\n", $lines) . "\n";
+    }
+
+    private function isRiskFlag(string $signal): bool
+    {
+        return in_array($signal, [
+            'large_database',
+            'large_uploads',
+            'large_media_library',
+            'uploads_scan_truncated',
+            'plugin_scan_truncated',
+        ], true);
     }
 
     /** @param array<string,mixed> $report @return array<string,string> */
