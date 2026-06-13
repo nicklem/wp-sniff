@@ -1,0 +1,39 @@
+<?php
+namespace WordPressSniff\Tests\Unit\Report;
+
+use PHPUnit\Framework\TestCase;
+use WordPressSniff\Report\CodeMetrics;
+
+final class CodeMetricsTest extends TestCase
+{
+	private function fixture( string $name ): string
+	{
+		return __DIR__ . '/../../fixtures/codemetrics/' . $name;
+	}
+
+	public function test_size_and_file_counts_by_extension(): void
+	{
+		$m = ( new CodeMetrics() )->analyzeTarget( $this->fixture( 'sample' ) );
+		self::assertSame( 4, $m['file_count'] );
+		self::assertSame( 1, $m['files_by_extension']['php'] );
+		self::assertSame( 1, $m['files_by_extension']['js'] );
+		self::assertSame( 1, $m['files_by_extension']['css'] );
+		self::assertGreaterThan( 0, $m['size_bytes'] );
+		self::assertFalse( $m['truncated'] );
+	}
+
+	public function test_php_sloc_counts_logical_lines(): void
+	{
+		$m = ( new CodeMetrics() )->analyzeTarget( $this->fixture( 'sample' ) );
+		self::assertSame( 7, $m['php_sloc'] );
+		self::assertGreaterThanOrEqual( $m['php_sloc'], $m['php_raw_lines'] );
+		self::assertSame( 'plugin.php', basename( $m['largest_php_file']['path'] ) );
+	}
+
+	public function test_per_file_byte_cap_skips_oversized_files(): void
+	{
+		$m = ( new CodeMetrics( 10 ) )->analyzeTarget( $this->fixture( 'sample' ) );
+		self::assertSame( 0, $m['php_sloc'] );
+		self::assertTrue( $m['truncated'] );
+	}
+}
