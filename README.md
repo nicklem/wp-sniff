@@ -15,21 +15,26 @@ is what gets zipped and dropped into `wp-content/plugins/`. See
 
 ## Quick start
 
-1. In `wordpress-sniff/wordpress-sniff.php`, replace the placeholder token:
+1. Upload the `wordpress-sniff` folder to `wp-content/plugins/` and activate it.
+2. Go to **Tools → WP Sniff** (needs the `manage_options` capability) and click
+   **Download report (.md)** — you get `sniff-<host>-<date>.md`.
+3. Deactivate and delete the plugin when done (it leaves no state behind).
 
-   ```php
-   define('WP_SNIFF_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD');
-   ```
+A token-gated REST endpoint returning the same report as JSON is available as a
+secondary path — see [`wordpress-sniff/README.md`](wordpress-sniff/README.md).
 
-   with a strong temporary token (the plugin refuses to serve data until you do).
-2. Upload the `wordpress-sniff` folder to `wp-content/plugins/` and activate it.
-3. Fetch the report:
+## Development
 
-   ```text
-   https://example.com/wp-json/wordpress-sniff/v1/report?token=YOUR_TOKEN
-   ```
+Dev tooling lives at the repo root (the shipped plugin in `wordpress-sniff/` ships
+zero dependencies). `composer install` then:
 
-4. Deactivate and delete the plugin when done.
+- `composer test` — PHPUnit unit suite (pure, no WordPress)
+- `composer lint` / `composer analyze` — WPCS + PHPStan
+- `npm install && npm run wp-env:start` — local WordPress via `@wordpress/env`
+- `npm run test:integration` — runs the report against the seeded wp-env
+
+CI (`.github/workflows/ci.yml`) runs the lint/analyze/unit gate plus the wp-env
+integration check on every pull request.
 
 ## License
 

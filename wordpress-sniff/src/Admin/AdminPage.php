@@ -1,0 +1,69 @@
+<?php
+namespace WordPressSniff\Admin;
+
+use WordPressSniff\Report\Collector;
+use WordPressSniff\Report\MarkdownRenderer;
+
+final class AdminPage {
+
+	private const ACTION = 'wp_sniff_download';
+	private const NONCE  = 'wp_sniff_download_nonce';
+
+	public function register(): void {
+		add_action( 'admin_menu', array( $this, 'addMenu' ) );
+		add_action( 'admin_post_' . self::ACTION, array( $this, 'handleDownload' ) );
+	}
+
+	public function addMenu(): void {
+		add_management_page(
+			'WP Sniff',
+			'WP Sniff',
+			'manage_options',
+			'wp-sniff',
+			array( $this, 'renderPage' )
+		);
+	}
+
+	public function renderPage(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		$url = admin_url( 'admin-post.php' );
+		echo '<div class="wrap"><h1>WP Sniff</h1>';
+		echo '<p>Download a read-only technical report (Markdown) of this install.</p>';
+		echo '<form method="post" action="' . esc_url( $url ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
+		wp_nonce_field( self::ACTION, self::NONCE );
+		submit_button( 'Download report (.md)' );
+		echo '</form></div>';
+	}
+
+	public function handleDownload(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( self::ACTION, self::NONCE );
+
+		$report   = ( new Collector() )->collect();
+		$markdown = ( new MarkdownRenderer() )->render( $report );
+		$filename = self::downloadFilename( home_url( '/' ), gmdate( 'Y-m-d' ) );
+
+		nocache_headers();
+		header( 'Content-Type: text/markdown; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+		header( 'Content-Length: ' . strlen( $markdown ) );
+		echo $markdown; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit;
+	}
+
+	public static function downloadFilename( string $home_url, string $date ): string {
+		$host = (string) parse_url( $home_url, PHP_URL_HOST );
+		if ( '' === $host ) {
+			$host = 'site';
+		}
+		$slug = strtolower( $host );
+		$slug = preg_replace( '/[^a-z0-9]+/', '-', $slug );
+		$slug = trim( (string) $slug, '-' );
+		return 'sniff-' . $slug . '-' . $date . '.md';
+	}
+}
