@@ -132,4 +132,45 @@ final class MarkdownRendererTest extends TestCase
         $md = (new MarkdownRenderer())->render($this->fixture());
         self::assertStringNotContainsString('## Unknowns', $md);
     }
+
+    public function test_custom_code_section_renders_metrics_and_smells(): void
+    {
+        $report = $this->fixture();
+        $report['code_metrics'] = array(
+            'surface_count' => 1,
+            'targets' => array(
+                'acme-custom' => array(
+                    'php_sloc' => 1200,
+                    'php_raw_lines' => 1800,
+                    'largest_php_file' => array('path' => 'acme.php', 'loc' => 4000),
+                    'files_by_extension' => array('php' => 12, 'js' => 1, 'css' => 0),
+                    'smells' => array('eval' => 2, 'base64_decode' => 0, 'error_suppression' => 5,
+                        'todo_fixme_hack' => 7, 'wpdb_interpolation' => 1),
+                    'maturity' => array('has_composer_json' => false, 'has_tests' => false,
+                        'has_git' => false, 'uses_namespaces' => true, 'strict_types' => false),
+                    'mtime_newest' => 1700000000, 'mtime_oldest' => 1600000000, 'truncated' => false,
+                    'external_coupling' => array('counts' => array('outbound_http' => 3,
+                        'hardcoded_endpoint' => 1, 'credential_assignment' => 1), 'hits' => array()),
+                    'commercial' => false, 'provenance' => 'not_wp_org',
+                ),
+            ),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Custom code', $md);
+        self::assertStringContainsString('acme-custom', $md);
+        self::assertStringContainsString('1200', $md);          // SLOC
+        self::assertStringContainsString('acme.php', $md);       // largest file
+        self::assertStringContainsString('⚠', $md);             // smells flagged
+        self::assertStringContainsString('## External integrations', $md);
+        self::assertStringContainsString('outbound_http', $md);
+    }
+
+    public function test_custom_code_sections_omitted_when_surface_empty(): void
+    {
+        $report = $this->fixture();
+        $report['code_metrics'] = array('surface_count' => 0, 'targets' => array());
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringNotContainsString('## Custom code', $md);
+        self::assertStringNotContainsString('## External integrations', $md);
+    }
 }
