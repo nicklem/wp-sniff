@@ -6,3 +6,8 @@ parameters:
         - wordpress-sniff/src
     bootstrapFiles:
         - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+        - phpstan-bootstrap.php
+    dynamicConstantNames:
+        - WP_SNIFF_TOKEN
+        - WP_SNIFF_ROUTE_NAMESPACE
+        - WP_SNIFF_ROUTE
