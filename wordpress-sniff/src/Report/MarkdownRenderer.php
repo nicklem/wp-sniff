@@ -20,6 +20,10 @@ final class MarkdownRenderer {
 		}
 		$lines[] = '';
 
+		foreach ( $this->unknownsSection( $report ) as $line ) {
+			$lines[] = $line;
+		}
+
 		$lines[] = '## Migration flags';
 		$lines[] = '';
 		$lines[] = '| signal | value |';
@@ -77,6 +81,35 @@ final class MarkdownRenderer {
 		$lines[] = '';
 		foreach ( $warnings as $warning ) {
 			$lines[] = '⚠ ' . $warning;
+		}
+		$lines[] = '';
+		return $lines;
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function unknownsSection( array $report ): array {
+		$unknowns = $report['unknowns'] ?? array();
+		if ( empty( $unknowns ) ) {
+			return array();
+		}
+		$sorted = $unknowns;
+		usort(
+			$sorted,
+			static function ( array $a, array $b ): int {
+				$cmp = strcmp( (string) ( $a['area'] ?? '' ), (string) ( $b['area'] ?? '' ) );
+				if ( 0 !== $cmp ) {
+					return $cmp;
+				}
+				return strcmp( (string) ( $a['fact'] ?? '' ), (string) ( $b['fact'] ?? '' ) );
+			}
+		);
+		$lines   = array();
+		$lines[] = '## Unknowns / to confirm';
+		$lines[] = '';
+		foreach ( $sorted as $entry ) {
+			$lines[] = '- ⚠ **' . ( $entry['area'] ?? '' ) . '** — '
+				. ( $entry['fact'] ?? '' )
+				. ' _(why: ' . ( $entry['why_unknown'] ?? '' ) . ')_';
 		}
 		$lines[] = '';
 		return $lines;

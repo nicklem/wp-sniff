@@ -96,4 +96,40 @@ final class MarkdownRendererTest extends TestCase
         self::assertStringContainsString('## Warnings', $md);
         self::assertStringContainsString('⚠ Directory scan truncated for uploads.', $md);
     }
+
+    public function test_unknowns_section_renders_after_summary_with_markers(): void
+    {
+        $report = $this->fixture();
+        $report['unknowns'] = array(
+            array('area' => 'custom_code', 'fact' => 'scan truncated', 'why_unknown' => 'budget reached'),
+            array('area' => 'plugins', 'fact' => 'premium plugin present', 'why_unknown' => 'license transferability'),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Unknowns / to confirm', $md);
+        self::assertStringContainsString('⚠ **custom_code** — scan truncated', $md);
+        self::assertStringContainsString('license transferability', $md);
+        self::assertLessThan(strpos($md, '## Unknowns'), strpos($md, '## Summary'));
+        self::assertLessThan(strpos($md, '## Migration flags'), strpos($md, '## Unknowns'));
+    }
+
+    public function test_unknowns_sorted_by_area_then_fact(): void
+    {
+        $report = $this->fixture();
+        $report['unknowns'] = array(
+            array('area' => 'plugins', 'fact' => 'zeta', 'why_unknown' => 'x'),
+            array('area' => 'plugins', 'fact' => 'alpha', 'why_unknown' => 'y'),
+            array('area' => 'code', 'fact' => 'mmm', 'why_unknown' => 'z'),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        // 'code' area sorts before 'plugins'
+        self::assertLessThan(strpos($md, '**plugins**'), strpos($md, '**code**'));
+        // within 'plugins', 'alpha' before 'zeta'
+        self::assertLessThan(strpos($md, 'zeta'), strpos($md, 'alpha'));
+    }
+
+    public function test_unknowns_section_omitted_when_empty(): void
+    {
+        $md = (new MarkdownRenderer())->render($this->fixture());
+        self::assertStringNotContainsString('## Unknowns', $md);
+    }
 }
