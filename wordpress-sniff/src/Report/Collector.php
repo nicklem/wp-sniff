@@ -8,9 +8,13 @@ final class Collector {
 	/** @var string[] */
 	private $warnings = array();
 
+	/** @var array<int,array<string,string>> */
+	private $unknowns = array();
+
 	/** @return array<string,mixed> */
 	public function collect(): array {
 		$this->warnings = array();
+		$this->unknowns = array();
 		$started_at     = microtime( true );
 
 		$report = array(
@@ -32,14 +36,39 @@ final class Collector {
 		);
 
 		$report['migration_flags'] = $this->migrationFlags( $report );
-		$report['warnings']        = array_values( array_unique( $this->warnings ) );
-		$report['runtime']         = array( 'seconds' => round( microtime( true ) - $started_at, 4 ) );
+
+		$code_metrics           = $this->codeMetrics();
+		$report['code_metrics'] = $code_metrics;
+		$this->deriveUnknowns( $code_metrics );
+		$unknowns = $this->unknowns;
+		usort(
+			$unknowns,
+			function ( $a, $b ) {
+				$area_cmp = strcmp( $a['area'], $b['area'] );
+				if ( 0 !== $area_cmp ) {
+					return $area_cmp;
+				}
+				return strcmp( $a['fact'], $b['fact'] );
+			}
+		);
+		$report['unknowns'] = $unknowns;
+
+		$report['warnings'] = array_values( array_unique( $this->warnings ) );
+		$report['runtime']  = array( 'seconds' => round( microtime( true ) - $started_at, 4 ) );
 
 		return $report;
 	}
 
 	private function addWarning( string $message ): void {
 		$this->warnings[] = $message;
+	}
+
+	private function addUnknown( string $area, string $fact, string $why ): void {
+		$this->unknowns[] = array(
+			'area'        => $area,
+			'fact'        => $fact,
+			'why_unknown' => $why,
+		);
 	}
 
 	private function maxScanSeconds(): int {
@@ -651,6 +680,146 @@ final class Collector {
 		}
 
 		return $sidebars;
+	}
+
+	/**
+	 * Return a label => absolutePath map of custom-code directories to deep-scan.
+	 *
+	 * @return array<string,string>
+	 */
+	private function customCodeTargets(): array {
+		$targets = array();
+
+		// Active/child theme.
+		$stylesheet_dir                    = get_stylesheet_directory();
+		$template_dir                      = get_template_directory();
+		$stylesheet                        = get_option( 'stylesheet', '' );
+		$targets[ 'theme:' . $stylesheet ] = $stylesheet_dir;
+
+		// Parent theme (when a child theme is active).
+		if ( $stylesheet_dir !== $template_dir ) {
+			$template                        = get_option( 'template', '' );
+			$targets[ 'theme:' . $template ] = $template_dir;
+		}
+
+		// mu-plugins directory.
+		if ( defined( 'WPMU_PLUGIN_DIR' ) && is_dir( WPMU_PLUGIN_DIR ) ) {
+			$targets['mu-plugins'] = WPMU_PLUGIN_DIR;
+		}
+
+		// Active plugins whose provenance is not wp.org.
+		$transient = get_site_transient( 'update_plugins' );
+		$checked   = ( is_object( $transient ) && isset( $transient->checked ) ) ? (array) $transient->checked : array();
+
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		foreach ( $active_plugins as $plugin_file ) {
+			$plugin_file = (string) $plugin_file;
+			$dir         = dirname( $plugin_file );
+			// Skip single-file plugins at the root of the plugins directory.
+			if ( '.' === $dir ) {
+				continue;
+			}
+			if ( \WordPressSniff\Report\Provenance::classify( $plugin_file, $checked ) === 'not_wp_org' ) {
+				$plugin_dir      = WP_PLUGIN_DIR . '/' . $dir;
+				$targets[ $dir ] = $plugin_dir;
+			}
+		}
+
+		return $targets;
+	}
+
+	/**
+	 * Run CodeMetrics over each custom-code target.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function codeMetrics(): array {
+		$targets        = $this->customCodeTargets();
+		$results        = array();
+		$max_file_bytes = defined( 'WP_SNIFF_MAX_FILE_BYTES' ) ? (int) WP_SNIFF_MAX_FILE_BYTES : 65536;
+
+		foreach ( $targets as $label => $path ) {
+			$metrics = ( new \WordPressSniff\Report\CodeMetrics() )->analyzeTarget( $path );
+
+			// Determine commercial flag from a bounded read of the target's main PHP file.
+			$commercial = false;
+			if ( is_dir( $path ) ) {
+				// Try plugin main file (same basename as directory) or first .php found.
+				$dir_name  = basename( $path );
+				$main_file = $path . '/' . $dir_name . '.php';
+				if ( ! is_file( $main_file ) ) {
+					// Scan for the first PHP file in the directory (non-recursive).
+					$php_files = glob( $path . '/*.php' );
+					if ( is_array( $php_files ) && count( $php_files ) > 0 ) {
+						$main_file = $php_files[0];
+					} else {
+						$main_file = '';
+					}
+				}
+				if ( '' !== $main_file && is_readable( $main_file ) ) {
+					$fh = fopen( $main_file, 'rb' );
+					if ( false !== $fh ) {
+						$snippet = (string) fread( $fh, $max_file_bytes );
+						fclose( $fh );
+						$commercial = \WordPressSniff\Report\Provenance::looksCommercial( $snippet );
+					}
+				}
+			}
+
+			$results[ $label ] = array_merge(
+				$metrics,
+				array(
+					'commercial' => $commercial,
+					'provenance' => 'not_wp_org',
+				)
+			);
+		}
+
+		return array(
+			'surface_count' => count( $targets ),
+			'targets'       => $results,
+		);
+	}
+
+	/**
+	 * Inspect code_metrics results and add unknowns entries as appropriate.
+	 *
+	 * @param array<string,mixed> $code_metrics Return value of codeMetrics().
+	 */
+	private function deriveUnknowns( array $code_metrics ): void {
+		$targets = isset( $code_metrics['targets'] ) ? (array) $code_metrics['targets'] : array();
+
+		foreach ( $targets as $label => $metrics ) {
+			$label   = (string) $label;
+			$metrics = (array) $metrics;
+
+			if ( ! empty( $metrics['truncated'] ) ) {
+				$this->addUnknown(
+					'custom_code',
+					'scan truncated for ' . $label,
+					'custom-code coverage incomplete'
+				);
+			}
+
+			$cred_count = isset( $metrics['external_coupling']['counts']['credential_assignment'] )
+				? (int) $metrics['external_coupling']['counts']['credential_assignment']
+				: 0;
+			if ( $cred_count > 0 ) {
+				$this->addUnknown(
+					'integrations',
+					'credential-shaped value in ' . $label,
+					'external dependency configuration unknown'
+				);
+			}
+
+			if ( ! empty( $metrics['commercial'] ) ) {
+				$this->addUnknown(
+					'plugins',
+					'premium/commercial code in ' . $label,
+					'license transferability unknown'
+				);
+			}
+		}
 	}
 
 	/**
