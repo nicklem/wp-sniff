@@ -1,0 +1,20 @@
+# Dev dependencies — never shipped (runtime is dependency-free)
+/vendor/
+/node_modules/
+
+# Build output
+/wordpress-sniff.zip
+/dist/
+
+# Tooling caches
+/.phpunit.result.cache
+/.phpunit.cache/
+
+# Editor / OS
+.idea/
+.DS_Store
+
+# Claude / superpowers docs — local only, kept out of the public repo
+/docs/
+.claude/
+CLAUDE.md
