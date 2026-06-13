@@ -36,4 +36,14 @@ final class CodeMetricsTest extends TestCase
 		self::assertSame( 0, $m['php_sloc'] );
 		self::assertTrue( $m['truncated'] );
 	}
+
+	public function test_smell_counts(): void
+	{
+		$m = ( new CodeMetrics() )->analyzeTarget( $this->fixture( 'smells' ) );
+		self::assertSame( 1, $m['smells']['eval'] );
+		self::assertSame( 1, $m['smells']['base64_decode'] );
+		self::assertSame( 1, $m['smells']['error_suppression'] );
+		self::assertSame( 3, $m['smells']['todo_fixme_hack'] );
+		self::assertGreaterThanOrEqual( 1, $m['smells']['wpdb_interpolation'] );
+	}
 }
