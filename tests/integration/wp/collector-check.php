@@ -30,7 +30,8 @@ $failures = [];
 
 // 1. Required top-level keys present.
 $required = ['site', 'wordpress', 'server', 'database', 'filesystem',
-    'themes', 'plugins', 'content', 'migration_flags', 'boundary', 'warnings'];
+    'themes', 'plugins', 'content', 'migration_flags', 'code_metrics', 'unknowns',
+    'boundary', 'warnings'];
 foreach ($required as $key) {
     if (!array_key_exists($key, $report)) {
         $failures[] = "missing key: {$key}";
@@ -62,6 +63,31 @@ $ipv4Note = in_array('ipv4', $shapes, true) ? ' [note: ipv4-shaped string presen
 // 4. Renderer produced a document with the summary block.
 if (strpos($md, '## Summary') === false) {
     $failures[] = 'rendered markdown missing summary block';
+}
+
+// 5. CodeMetrics ran over the seeded not-on-wp.org plugin (acme-custom), and its
+//    external-coupling credential VALUE never leaks (the §2 guarantee, end-to-end).
+$seededSecret = 'sk_live_DONOTLEAK_0001';
+$seededEndpoint = 'api.acme.test';
+if (strpos($haystack, $seededSecret) !== false) {
+    $failures[] = 'seeded plugin credential VALUE leaked into report';
+}
+if (strpos($haystack, $seededEndpoint) !== false) {
+    $failures[] = 'seeded plugin endpoint host leaked into report';
+}
+$surfaceCount = isset($report['code_metrics']['surface_count']) ? (int) $report['code_metrics']['surface_count'] : 0;
+if ($surfaceCount < 1) {
+    $failures[] = 'code_metrics surface_count is 0 — seeded custom plugin not detected';
+}
+// The seeded credential assignment should derive an "integrations" unknown.
+$hasIntegrationsUnknown = false;
+foreach ((array) $report['unknowns'] as $u) {
+    if (isset($u['area']) && $u['area'] === 'integrations') {
+        $hasIntegrationsUnknown = true;
+    }
+}
+if (!$hasIntegrationsUnknown) {
+    $failures[] = 'no integrations unknown derived from the seeded credential';
 }
 
 if ($failures === []) {

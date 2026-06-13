@@ -44,6 +44,10 @@ jobs:
         run: npm exec wp-env run tests-cli wp plugin activate wordpress-sniff
       - name: Seed a comment with email + IP (Boundary check is meaningful)
         run: npm exec wp-env run tests-cli wp comment create --comment_post_ID=1 --comment_author_email=leak@example.com --comment_author_IP=203.0.113.7 --comment_content=seed --porcelain
+      - name: Seed a not-on-wp.org plugin (coupling + credential)
+        run: |
+          npm exec wp-env run tests-cli bash -c "cp -r wp-content/sniff-tests/seed-plugin wp-content/plugins/acme-custom"
+          npm exec wp-env run tests-cli wp plugin activate acme-custom
       - name: Run integration check
         run: npm run test:integration
       - name: Stop wp-env
