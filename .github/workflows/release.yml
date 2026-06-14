@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build + publish plugin zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: PHP CodeSniffer
+        run: composer lint
+
+      - name: PHPStan
+        run: composer analyze
+
+      - name: PHPUnit (unit)
+        run: composer test
+
+      - name: Verify tag matches plugin header version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          header="$(grep -oP '(?<=\* Version:\s)[0-9][^\s]*' wordpress-sniff/wordpress-sniff.php)"
+          echo "tag=${tag} header=${header}"
+          if [ "${tag}" != "${header}" ]; then
+            echo "::error::tag v${tag} does not match plugin header version ${header}"
+            exit 1
+          fi
+
+      - name: Build plugin zip
+        run: zip -r wordpress-sniff.zip wordpress-sniff -x '*.DS_Store'
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: wordpress-sniff.zip
+          generate_release_notes: true
