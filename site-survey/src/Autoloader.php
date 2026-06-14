@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff;
+namespace SiteSurvey;
 
 final class Autoloader {
 

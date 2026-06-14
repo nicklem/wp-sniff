@@ -3,7 +3,7 @@
 /node_modules/
 
 # Build output
-/wordpress-sniff.zip
+/site-survey.zip
 /dist/
 
 # Tooling caches

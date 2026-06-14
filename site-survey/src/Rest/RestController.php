@@ -1,7 +1,7 @@
 <?php
-namespace WordPressSniff\Rest;
+namespace SiteSurvey\Rest;
 
-use WordPressSniff\Report\Collector;
+use SiteSurvey\Report\Collector;
 use WP_REST_Request;
 use WP_REST_Server;
 use WP_Error;
@@ -14,8 +14,8 @@ final class RestController {
 
 	public function registerRoutes(): void {
 		register_rest_route(
-			WP_SNIFF_ROUTE_NAMESPACE,
-			WP_SNIFF_ROUTE,
+			SITE_SURVEY_ROUTE_NAMESPACE,
+			SITE_SURVEY_ROUTE,
 			array(
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'report' ),
@@ -42,12 +42,12 @@ final class RestController {
 	 * @return true|WP_Error
 	 */
 	public function permission( WP_REST_Request $request ) {
-		$configured = (string) WP_SNIFF_TOKEN;
+		$configured = (string) SITE_SURVEY_TOKEN;
 
 		if ( '' === $configured || 'CHANGE_ME_BEFORE_UPLOAD' === $configured ) {
 			return new WP_Error(
-				'wp_sniff_token_not_configured',
-				'WordPress Sniff token is not configured.',
+				'site_survey_token_not_configured',
+				'Site Survey token is not configured.',
 				array( 'status' => 403 )
 			);
 		}
@@ -56,8 +56,8 @@ final class RestController {
 
 		if ( '' === $provided || ! hash_equals( $configured, $provided ) ) {
 			return new WP_Error(
-				'wp_sniff_forbidden',
-				'Invalid WordPress Sniff token.',
+				'site_survey_forbidden',
+				'Invalid Site Survey token.',
 				array( 'status' => 403 )
 			);
 		}

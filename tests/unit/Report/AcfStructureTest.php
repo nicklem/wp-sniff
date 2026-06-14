@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Report;
+namespace SiteSurvey\Tests\Unit\Report;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Report\AcfStructure;
+use SiteSurvey\Report\AcfStructure;
 
 final class AcfStructureTest extends TestCase
 {

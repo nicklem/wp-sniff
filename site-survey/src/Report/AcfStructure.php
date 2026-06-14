@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 /**
  * Converts ACF field group data into a PII-safe structure report.

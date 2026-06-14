@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Report;
+namespace SiteSurvey\Tests\Unit\Report;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Report\Scoping;
+use SiteSurvey\Report\Scoping;
 
 final class ScopingTest extends TestCase
 {

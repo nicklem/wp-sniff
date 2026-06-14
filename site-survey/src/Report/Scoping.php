@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 final class Scoping {
 

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
-<ruleset name="WordPress Sniff">
+<ruleset name="Site Survey">
     <description>WPCS for the shipped plugin only.</description>
-    <file>wordpress-sniff</file>
+    <file>site-survey</file>
     <arg name="extensions" value="php"/>
     <arg value="ps"/>
     <rule ref="WordPress-Core">

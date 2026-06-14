@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Report;
+namespace SiteSurvey\Tests\Unit\Report;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Report\WooSummary;
+use SiteSurvey\Report\WooSummary;
 
 final class WooSummaryTest extends TestCase
 {

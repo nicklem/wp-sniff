@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 final class CodeMetrics {
 
@@ -22,21 +22,21 @@ final class CodeMetrics {
 		if ( 0 < $this->max_file_bytes ) {
 			return $this->max_file_bytes;
 		}
-		return defined( 'WP_SNIFF_MAX_FILE_BYTES' ) ? (int) WP_SNIFF_MAX_FILE_BYTES : 2097152;
+		return defined( 'SITE_SURVEY_MAX_FILE_BYTES' ) ? (int) SITE_SURVEY_MAX_FILE_BYTES : 2097152;
 	}
 
 	private function resolved_max_items(): int {
 		if ( 0 < $this->max_items ) {
 			return $this->max_items;
 		}
-		return defined( 'WP_SNIFF_MAX_SCAN_ITEMS' ) ? (int) WP_SNIFF_MAX_SCAN_ITEMS : 200000;
+		return defined( 'SITE_SURVEY_MAX_SCAN_ITEMS' ) ? (int) SITE_SURVEY_MAX_SCAN_ITEMS : 200000;
 	}
 
 	private function resolved_max_seconds(): int {
 		if ( 0 < $this->max_seconds ) {
 			return $this->max_seconds;
 		}
-		return defined( 'WP_SNIFF_MAX_SCAN_SECONDS' ) ? (int) WP_SNIFF_MAX_SCAN_SECONDS : 8;
+		return defined( 'SITE_SURVEY_MAX_SCAN_SECONDS' ) ? (int) SITE_SURVEY_MAX_SCAN_SECONDS : 8;
 	}
 
 	/**

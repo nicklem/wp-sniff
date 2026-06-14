@@ -14,13 +14,13 @@ if (!defined('ABSPATH')) {
     exit(2);
 }
 
-use WordPressSniff\Report\Collector;
-use WordPressSniff\Report\MarkdownRenderer;
-use WordPressSniff\Privacy\Boundary;
+use SiteSurvey\Report\Collector;
+use SiteSurvey\Report\MarkdownRenderer;
+use SiteSurvey\Privacy\Boundary;
 
 if (!class_exists(Collector::class)) {
-    require WP_PLUGIN_DIR . '/wordpress-sniff/src/Autoloader.php';
-    (new \WordPressSniff\Autoloader('WordPressSniff\\', WP_PLUGIN_DIR . '/wordpress-sniff/src'))->register();
+    require WP_PLUGIN_DIR . '/site-survey/src/Autoloader.php';
+    (new \SiteSurvey\Autoloader('SiteSurvey\\', WP_PLUGIN_DIR . '/site-survey/src'))->register();
 }
 
 $report = (new Collector())->collect();

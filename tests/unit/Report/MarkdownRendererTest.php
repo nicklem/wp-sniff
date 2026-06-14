@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Report;
+namespace SiteSurvey\Tests\Unit\Report;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Report\MarkdownRenderer;
+use SiteSurvey\Report\MarkdownRenderer;
 
 final class MarkdownRendererTest extends TestCase
 {
@@ -11,7 +11,7 @@ final class MarkdownRendererTest extends TestCase
     {
         return [
             'generated_at' => '2026-06-13T00:00:00+00:00',
-            'plugin' => ['name' => 'WordPress Sniff', 'version' => '0.2.0'],
+            'plugin' => ['name' => 'Site Survey', 'version' => '0.2.0'],
             'boundary' => 'No personal data ... only.',
             'wordpress' => ['version' => '6.5.2'],
             'server' => ['php_version' => '8.2.1'],
@@ -30,7 +30,7 @@ final class MarkdownRendererTest extends TestCase
     public function test_summary_block_is_first_and_machine_readable(): void
     {
         $md = (new MarkdownRenderer())->render($this->fixture());
-        self::assertStringStartsWith('# WordPress Sniff report', $md);
+        self::assertStringStartsWith('# Site Survey report', $md);
         self::assertStringContainsString('## Summary', $md);
         self::assertStringContainsString('`wp_version`: 6.5.2', $md);
         self::assertStringContainsString('`php_version`: 8.2.1', $md);

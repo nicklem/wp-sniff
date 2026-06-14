@@ -1,13 +1,13 @@
 <?php
-namespace WordPressSniff\Admin;
+namespace SiteSurvey\Admin;
 
-use WordPressSniff\Report\Collector;
-use WordPressSniff\Report\MarkdownRenderer;
+use SiteSurvey\Report\Collector;
+use SiteSurvey\Report\MarkdownRenderer;
 
 final class AdminPage {
 
-	private const ACTION = 'wp_sniff_download';
-	private const NONCE  = 'wp_sniff_download_nonce';
+	private const ACTION = 'site_survey_download';
+	private const NONCE  = 'site_survey_download_nonce';
 
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'addMenu' ) );
@@ -16,10 +16,10 @@ final class AdminPage {
 
 	public function addMenu(): void {
 		add_management_page(
-			'WP Sniff',
-			'WP Sniff',
+			'Site Survey',
+			'Site Survey',
 			'manage_options',
-			'wp-sniff',
+			'site-survey',
 			array( $this, 'renderPage' )
 		);
 	}
@@ -29,7 +29,7 @@ final class AdminPage {
 			wp_die( 'Insufficient permissions.' );
 		}
 		$url = admin_url( 'admin-post.php' );
-		echo '<div class="wrap"><h1>WP Sniff</h1>';
+		echo '<div class="wrap"><h1>Site Survey</h1>';
 		echo '<p>Download a read-only technical report (Markdown) of this install.</p>';
 		echo '<form method="post" action="' . esc_url( $url ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
@@ -67,6 +67,6 @@ final class AdminPage {
 		$slug = strtolower( $host );
 		$slug = preg_replace( '/[^a-z0-9]+/', '-', $slug );
 		$slug = trim( (string) $slug, '-' );
-		return 'sniff-' . $slug . '-' . $date . '.md';
+		return 'site-survey-' . $slug . '-' . $date . '.md';
 	}
 }

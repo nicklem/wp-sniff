@@ -1,7 +1,7 @@
 {
-    "plugins": [ "./wordpress-sniff" ],
+    "plugins": [ "./site-survey" ],
     "mappings": {
-        "wp-content/sniff-tests": "./tests/integration/wp"
+        "wp-content/site-survey-tests": "./tests/integration/wp"
     },
     "env": {
         "development": { "port": 8894, "mysqlPort": 58702 },
