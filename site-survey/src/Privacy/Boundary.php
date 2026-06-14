@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Privacy;
+namespace SiteSurvey\Privacy;
 
 final class Boundary {
 

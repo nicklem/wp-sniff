@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 /**
  * Converts WooCommerce store data into a PII-safe counts + names report.

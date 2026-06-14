@@ -1,6 +1,6 @@
 {
-    "name": "nicklem/wordpress-sniff-dev",
-    "description": "Dev tooling for the WordPress Sniff plugin (not shipped).",
+    "name": "nicklem/site-survey-dev",
+    "description": "Dev tooling for the Site Survey plugin (not shipped).",
     "type": "project",
     "license": "GPL-2.0-or-later",
     "require": {
@@ -18,8 +18,8 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "WordPressSniff\\": "wordpress-sniff/src/",
-            "WordPressSniff\\Tests\\": "tests/"
+            "SiteSurvey\\": "site-survey/src/",
+            "SiteSurvey\\Tests\\": "tests/"
         }
     },
     "config": {

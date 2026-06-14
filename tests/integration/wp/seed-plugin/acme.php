@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: Acme Custom (sniff seed)
+ * Plugin Name: Acme Custom (survey seed)
  * Description: Not-on-wp.org custom plugin used only by the integration check —
  * exercises CodeMetrics provenance, external-coupling, and the no-value-leak guard.
  * Version: 1.0.0

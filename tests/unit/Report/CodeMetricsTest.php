@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Report;
+namespace SiteSurvey\Tests\Unit\Report;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Report\CodeMetrics;
+use SiteSurvey\Report\CodeMetrics;
 
 final class CodeMetricsTest extends TestCase
 {

@@ -36,7 +36,7 @@ jobs:
       - name: Verify tag matches plugin header version
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          header="$(grep -oP '(?<=\* Version:\s)[0-9][^\s]*' wordpress-sniff/wordpress-sniff.php)"
+          header="$(grep -oP '(?<=\* Version:\s)[0-9][^\s]*' site-survey/site-survey.php)"
           echo "tag=${tag} header=${header}"
           if [ "${tag}" != "${header}" ]; then
             echo "::error::tag v${tag} does not match plugin header version ${header}"
@@ -44,10 +44,10 @@ jobs:
           fi
 
       - name: Build plugin zip
-        run: zip -r wordpress-sniff.zip wordpress-sniff -x '*.DS_Store'
+        run: zip -r site-survey.zip site-survey -x '*.DS_Store'
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: wordpress-sniff.zip
+          files: site-survey.zip
           generate_release_notes: true

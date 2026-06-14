@@ -1,8 +1,8 @@
 <?php
-namespace WordPressSniff\Tests\Unit\Privacy;
+namespace SiteSurvey\Tests\Unit\Privacy;
 
 use PHPUnit\Framework\TestCase;
-use WordPressSniff\Privacy\Boundary;
+use SiteSurvey\Privacy\Boundary;
 
 final class BoundaryTest extends TestCase
 {

@@ -4,14 +4,14 @@
  * entry-point at runtime so static analysis can resolve them.
  */
 
-if ( ! defined( 'WP_SNIFF_TOKEN' ) ) {
-	define( 'WP_SNIFF_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD' );
+if ( ! defined( 'SITE_SURVEY_TOKEN' ) ) {
+	define( 'SITE_SURVEY_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD' );
 }
 
-if ( ! defined( 'WP_SNIFF_ROUTE_NAMESPACE' ) ) {
-	define( 'WP_SNIFF_ROUTE_NAMESPACE', 'wordpress-sniff/v1' );
+if ( ! defined( 'SITE_SURVEY_ROUTE_NAMESPACE' ) ) {
+	define( 'SITE_SURVEY_ROUTE_NAMESPACE', 'site-survey/v1' );
 }
 
-if ( ! defined( 'WP_SNIFF_ROUTE' ) ) {
-	define( 'WP_SNIFF_ROUTE', '/report' );
+if ( ! defined( 'SITE_SURVEY_ROUTE' ) ) {
+	define( 'SITE_SURVEY_ROUTE', '/report' );
 }

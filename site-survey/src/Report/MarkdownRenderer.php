@@ -1,15 +1,15 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 final class MarkdownRenderer {
 
 	/** @param array<string,mixed> $report */
 	public function render( array $report ): string {
 		$lines   = array();
-		$lines[] = '# WordPress Sniff report';
+		$lines[] = '# Site Survey report';
 		$lines[] = '';
-		$lines[] = '_Generated ' . ( $report['generated_at'] ?? '' ) . ' by WordPress '
-			. 'Sniff v' . ( $report['plugin']['version'] ?? '' ) . '._';
+		$lines[] = '_Generated ' . ( $report['generated_at'] ?? '' ) . ' by Site '
+			. 'Survey v' . ( $report['plugin']['version'] ?? '' ) . '._';
 		$lines[] = '';
 		$lines[] = '> ' . ( $report['boundary'] ?? '' );
 		$lines[] = '';

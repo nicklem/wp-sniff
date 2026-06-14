@@ -1,4 +1,4 @@
-# WordPress Sniff
+# Site Survey
 
 Temporary WordPress plugin that produces a read-only technical report (Markdown)
 for planning, migration scoping, and model-assisted website analysis. Dependency-
@@ -6,14 +6,14 @@ free: it ships no `vendor/` and uses only read-only WordPress and database APIs.
 
 ## Install
 
-1. Upload the `wordpress-sniff` folder to `wp-content/plugins/`.
-2. Activate **WordPress Sniff** in WP Admin.
+1. Upload the `site-survey` folder to `wp-content/plugins/`.
+2. Activate **Site Survey** in WP Admin.
 
 ## Use (primary): admin download
 
-1. Go to **Tools → WP Sniff** (requires the `manage_options` capability).
+1. Go to **Tools → Site Survey** (requires the `manage_options` capability).
 2. Click **Download report (.md)**.
-3. You get `sniff-<host>-<date>.md` — a single Markdown file with a summary block,
+3. You get `site-survey-<host>-<date>.md` — a single Markdown file with a summary block,
    a `signal: value` migration-flags table, and `⚠` markers on risk findings.
 4. Deactivate and delete the plugin when done (nothing to clean up — see below).
 
@@ -22,17 +22,17 @@ free: it ships no `vendor/` and uses only read-only WordPress and database APIs.
 A token-gated REST endpoint returns the same report as JSON. Token-in-URL is itself
 a mild leak vector, so the admin download above is preferred.
 
-1. In `wordpress-sniff.php`, replace:
+1. In `site-survey.php`, replace:
 
    ```php
-   define('WP_SNIFF_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD');
+   define('SITE_SURVEY_TOKEN', 'CHANGE_ME_BEFORE_UPLOAD');
    ```
 
    with a strong temporary token (the endpoint refuses to serve until you do).
 2. Fetch:
 
    ```text
-   https://example.com/wp-json/wordpress-sniff/v1/report?token=YOUR_TOKEN
+   https://example.com/wp-json/site-survey/v1/report?token=YOUR_TOKEN
    ```
 
    Returns `403` for a missing/invalid token, and no-cache headers on success.
@@ -42,8 +42,8 @@ a mild leak vector, so the admin download above is preferred.
 - Creates no settings, options, tables, transients, cron jobs, or activation
   state. Nothing to clean up on delete.
 - Uses only read-only WordPress APIs and read-only database queries.
-- Bounded filesystem scans (time/item caps `WP_SNIFF_MAX_SCAN_SECONDS`,
-  `WP_SNIFF_MAX_SCAN_ITEMS`); truncation is surfaced in the report.
+- Bounded filesystem scans (time/item caps `SITE_SURVEY_MAX_SCAN_SECONDS`,
+  `SITE_SURVEY_MAX_SCAN_ITEMS`); truncation is surfaced in the report.
 
 ## Data Included
 

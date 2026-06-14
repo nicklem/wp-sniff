@@ -1,5 +1,5 @@
 <?php
-namespace WordPressSniff\Report;
+namespace SiteSurvey\Report;
 
 final class Collector {
 
@@ -24,10 +24,10 @@ final class Collector {
 		$report = array(
 			'generated_at'    => gmdate( 'c' ),
 			'plugin'          => array(
-				'name'    => 'WordPress Sniff',
+				'name'    => 'Site Survey',
 				'version' => self::VERSION,
 			),
-			'boundary'        => \WordPressSniff\Privacy\Boundary::statement(),
+			'boundary'        => \SiteSurvey\Privacy\Boundary::statement(),
 			'site'            => $this->site(),
 			'wordpress'       => $this->wordpress(),
 			'server'          => $this->server(),
@@ -99,11 +99,11 @@ final class Collector {
 	}
 
 	private function maxScanSeconds(): int {
-		return defined( 'WP_SNIFF_MAX_SCAN_SECONDS' ) ? (int) WP_SNIFF_MAX_SCAN_SECONDS : 8;
+		return defined( 'SITE_SURVEY_MAX_SCAN_SECONDS' ) ? (int) SITE_SURVEY_MAX_SCAN_SECONDS : 8;
 	}
 
 	private function maxScanItems(): int {
-		return defined( 'WP_SNIFF_MAX_SCAN_ITEMS' ) ? (int) WP_SNIFF_MAX_SCAN_ITEMS : 200000;
+		return defined( 'SITE_SURVEY_MAX_SCAN_ITEMS' ) ? (int) SITE_SURVEY_MAX_SCAN_ITEMS : 200000;
 	}
 
 	/** @return array<string,mixed> */
@@ -746,7 +746,7 @@ final class Collector {
 			if ( '.' === $dir ) {
 				continue;
 			}
-			if ( \WordPressSniff\Report\Provenance::classify( $plugin_file, $checked ) === 'not_wp_org' ) {
+			if ( \SiteSurvey\Report\Provenance::classify( $plugin_file, $checked ) === 'not_wp_org' ) {
 				$plugin_dir      = WP_PLUGIN_DIR . '/' . $dir;
 				$targets[ $dir ] = $plugin_dir;
 			}
@@ -763,10 +763,10 @@ final class Collector {
 	private function codeMetrics(): array {
 		$targets        = $this->customCodeTargets();
 		$results        = array();
-		$max_file_bytes = defined( 'WP_SNIFF_MAX_FILE_BYTES' ) ? (int) WP_SNIFF_MAX_FILE_BYTES : 65536;
+		$max_file_bytes = defined( 'SITE_SURVEY_MAX_FILE_BYTES' ) ? (int) SITE_SURVEY_MAX_FILE_BYTES : 65536;
 
 		foreach ( $targets as $label => $path ) {
-			$metrics = ( new \WordPressSniff\Report\CodeMetrics() )->analyzeTarget( $path );
+			$metrics = ( new \SiteSurvey\Report\CodeMetrics() )->analyzeTarget( $path );
 
 			// Determine commercial flag from a bounded read of the target's main PHP file.
 			$commercial = false;
@@ -788,7 +788,7 @@ final class Collector {
 					if ( false !== $fh ) {
 						$snippet = (string) fread( $fh, $max_file_bytes );
 						fclose( $fh );
-						$commercial = \WordPressSniff\Report\Provenance::looksCommercial( $snippet );
+						$commercial = \SiteSurvey\Report\Provenance::looksCommercial( $snippet );
 					}
 				}
 			}
