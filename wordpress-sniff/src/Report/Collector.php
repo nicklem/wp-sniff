@@ -11,11 +11,15 @@ final class Collector {
 	/** @var array<int,array<string,string>> */
 	private $unknowns = array();
 
-	/** @return array<string,mixed> */
-	public function collect(): array {
+	/**
+	 * @param  array<string,mixed> $options
+	 * @return array<string,mixed>
+	 */
+	public function collect( array $options = array() ): array {
 		$this->warnings = array();
 		$this->unknowns = array();
 		$started_at     = microtime( true );
+		$check_updates  = ! empty( $options['check_updates'] );
 
 		$report = array(
 			'generated_at'    => gmdate( 'c' ),
@@ -36,6 +40,29 @@ final class Collector {
 		);
 
 		$report['migration_flags'] = $this->migrationFlags( $report );
+		$report['scoping']         = $this->scoping( $report, $check_updates );
+
+		// Seed unknowns from scoping results.
+		$builders = isset( $report['scoping']['frameworks']['builders'] )
+			? (array) $report['scoping']['frameworks']['builders']
+			: array();
+		if ( ! empty( $builders ) ) {
+			$this->addUnknown(
+				'content',
+				'page builder in use (' . implode( ',', $builders ) . ')',
+				'content portability depends on the builder, not verifiable from here'
+			);
+		}
+		$php_is_eol = isset( $report['scoping']['php_compat']['php_is_eol'] )
+			? (bool) $report['scoping']['php_compat']['php_is_eol']
+			: false;
+		if ( true === $php_is_eol ) {
+			$this->addUnknown(
+				'php',
+				'PHP ' . PHP_VERSION . ' is end-of-life',
+				'host PHP upgrade likely required'
+			);
+		}
 
 		$code_metrics           = $this->codeMetrics();
 		$report['code_metrics'] = $code_metrics;
@@ -823,17 +850,199 @@ final class Collector {
 	}
 
 	/**
+	 * Build the scoping section: frameworks, php_compat, acf, woocommerce, updates.
+	 *
+	 * ACF and WooCommerce symbols are invoked dynamically so PHPStan cannot resolve
+	 * them (they are absent from the WP stubs), keeping `composer analyze` clean.
+	 *
 	 * @param array<string,mixed> $report
-	 * @return array<string,bool>
+	 * @param bool                $check_updates Whether to force a wp.org update check.
+	 * @return array<string,mixed>
 	 */
-	private function migrationFlags( array $report ): array {
+	private function scoping( array $report, bool $check_updates ): array {
+		$blob       = $this->activePluginsBlob( $report );
+		$theme_name = isset( $report['themes']['active']['name'] ) ? (string) $report['themes']['active']['name'] : '';
+
+		// ── Frameworks ────────────────────────────────────────────────────────────
+		$frameworks = array(
+			'builders'     => Scoping::detectBuilders( $blob, $theme_name ),
+			'forms'        => Scoping::detectForms( $blob ),
+			'multilingual' => Scoping::detectMultilingual( $blob ),
+		);
+
+		// ── PHP compat ────────────────────────────────────────────────────────────
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$all_plugins    = get_plugins();
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		$plugins_php    = array();
+		foreach ( $all_plugins as $plugin_file => $plugin_data ) {
+			if ( ! in_array( $plugin_file, $active_plugins, true ) ) {
+				continue;
+			}
+			$plugins_php[] = array(
+				'name'         => isset( $plugin_data['Name'] ) ? (string) $plugin_data['Name'] : '',
+				'requires_php' => (string) ( isset( $plugin_data['RequiresPHP'] ) ? $plugin_data['RequiresPHP'] : '' ),
+			);
+		}
+		$php_compat = array(
+			'php_version'                 => PHP_VERSION,
+			'php_is_eol'                  => Compat::phpIsEol( PHP_VERSION, '8.2' ),
+			'plugins_requiring_newer_php' => Compat::pluginsRequiringNewerPhp( $plugins_php, PHP_VERSION ),
+		);
+
+		// ── ACF ───────────────────────────────────────────────────────────────────
+		// acf_get_field_groups / acf_get_fields are not in WordPress stubs. PHPStan cannot
+		// verify they exist, so we guard with function_exists and suppress only the
+		// call_user_func callable-type check on those two specific lines.
+		$acf        = null;
+		$acf_groups = 'acf_get_field_groups';
+		$acf_fields = 'acf_get_fields';
+		if ( function_exists( $acf_groups ) ) {
+			// @phpstan-ignore-next-line -- acf_get_field_groups absent from WP stubs; guarded by function_exists above
+			$raw_groups = call_user_func( $acf_groups );
+			$raw_groups = is_array( $raw_groups ) ? $raw_groups : array();
+			$normalized = array();
+			foreach ( $raw_groups as $g ) {
+				// Extract post_types from location rules (best-effort: param === 'post_type').
+				$post_types = array();
+				if ( isset( $g['location'] ) && is_array( $g['location'] ) ) {
+					foreach ( $g['location'] as $rule_group ) {
+						if ( ! is_array( $rule_group ) ) {
+							continue;
+						}
+						foreach ( $rule_group as $rule ) {
+							if (
+								isset( $rule['param'], $rule['value'] ) &&
+								'post_type' === $rule['param'] &&
+								is_string( $rule['value'] ) &&
+								'' !== $rule['value']
+							) {
+								$post_types[] = $rule['value'];
+							}
+						}
+					}
+				}
+				$post_types = array_values( array_unique( $post_types ) );
+
+				// Fetch fields; suppress only the call_user_func type-check — acf_get_fields absent from stubs.
+				$fields = array();
+				if ( function_exists( $acf_fields ) ) {
+					// @phpstan-ignore-next-line -- acf_get_fields absent from WP stubs; guarded by function_exists above
+					$raw_fields = call_user_func( $acf_fields, $g );
+					$fields     = is_array( $raw_fields ) ? $raw_fields : array();
+				}
+
+				$normalized[] = array(
+					'title'      => isset( $g['title'] ) ? (string) $g['title'] : '',
+					'fields'     => $fields,
+					'post_types' => $post_types,
+				);
+			}
+			$acf = AcfStructure::fromGroups( $normalized );
+		}
+
+		// ── WooCommerce ───────────────────────────────────────────────────────────
+		// Dynamic calls prevent PHPStan from flagging WC-specific classes/functions.
+		$woocommerce = null;
+		if ( class_exists( 'WooCommerce' ) ) {
+			// Product count: wp_count_posts is a core WP function (stubs know it).
+			$product_counts = wp_count_posts( 'product' );
+			$product_count  = isset( $product_counts->publish ) ? (int) $product_counts->publish : 0;
+
+			// Order count: wp_count_posts for shop_order; HPOS may return 0 — acceptable heuristic.
+			$order_counts = wp_count_posts( 'shop_order' );
+			$order_count  = 0;
+			foreach ( (array) $order_counts as $status_count ) {
+				$order_count += (int) $status_count;
+			}
+
+			// Payment gateway names — WC() is not in WP stubs; suppress only the
+			// call_user_func callable-type check on the one line that invokes it.
+			$gateway_names = array();
+			$wc_global     = 'WC';
+			if ( function_exists( $wc_global ) ) {
+				// @phpstan-ignore-next-line -- WC() absent from WP stubs; guarded by function_exists above
+				$wc_instance = call_user_func( $wc_global );
+				if ( is_object( $wc_instance ) && is_callable( array( $wc_instance, 'payment_gateways' ) ) ) {
+					$pg_obj = $wc_instance->payment_gateways();
+					if ( is_object( $pg_obj ) && is_callable( array( $pg_obj, 'get_available_payment_gateways' ) ) ) {
+						$gateways = $pg_obj->get_available_payment_gateways();
+						if ( is_array( $gateways ) ) {
+							foreach ( $gateways as $gateway ) {
+								if ( is_object( $gateway ) && isset( $gateway->title ) ) {
+									$gateway_names[] = (string) $gateway->title;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			// Shipping zone names via dynamic call on WC_Shipping_Zones::get_zones().
+			$zone_names     = array();
+			$zones_callable = array( 'WC_Shipping_Zones', 'get_zones' );
+			if ( is_callable( $zones_callable ) ) {
+				$zones = call_user_func( $zones_callable ); // dynamic; PHPStan won't flag WC_Shipping_Zones
+				if ( is_array( $zones ) ) {
+					foreach ( $zones as $zone ) {
+						if ( is_array( $zone ) && isset( $zone['zone_name'] ) ) {
+							$zone_names[] = (string) $zone['zone_name'];
+						}
+					}
+				}
+			}
+
+			$woocommerce = WooSummary::fromData( $product_count, $order_count, $gateway_names, $zone_names );
+		}
+
+		// ── Updates ───────────────────────────────────────────────────────────────
+		if ( $check_updates ) {
+			// Force a live wp.org update check when the caller opts in.
+			$wp_update_fn = 'wp_update_plugins';
+			if ( function_exists( $wp_update_fn ) ) {
+				$wp_update_fn(); // dynamic call
+			}
+		}
+		$t         = get_site_transient( 'update_plugins' );
+		$available = is_object( $t ) && isset( $t->response ) ? count( (array) $t->response ) : 0;
+		$updates   = array(
+			'checked'         => (bool) $check_updates,
+			'available_count' => (int) $available,
+		);
+
+		return array(
+			'frameworks'  => $frameworks,
+			'php_compat'  => $php_compat,
+			'acf'         => $acf,
+			'woocommerce' => $woocommerce,
+			'updates'     => $updates,
+		);
+	}
+
+	/**
+	 * Build a lowercased space-separated blob of active plugin names and file keys.
+	 * Used by migrationFlags() and scoping() to do substring detection.
+	 *
+	 * @param array<string,mixed> $report
+	 */
+	private function activePluginsBlob( array $report ): string {
 		$active_plugin_names = array_map(
 			function ( $plugin ) {
 				return strtolower( $plugin['name'] . ' ' . $plugin['file'] );
 			},
 			isset( $report['plugins']['active'] ) ? $report['plugins']['active'] : array()
 		);
-		$active_plugins_blob = implode( ' ', $active_plugin_names );
+		return implode( ' ', $active_plugin_names );
+	}
+
+	/**
+	 * @param array<string,mixed> $report
+	 * @return array<string,bool>
+	 */
+	private function migrationFlags( array $report ): array {
+		$active_plugins_blob = $this->activePluginsBlob( $report );
 
 		$db_size      = isset( $report['database']['estimated_size_bytes'] ) ? (int) $report['database']['estimated_size_bytes'] : 0;
 		$uploads_size = isset( $report['filesystem']['uploads']['summary']['size_bytes'] ) ? (int) $report['filesystem']['uploads']['summary']['size_bytes'] : 0;

@@ -66,6 +66,18 @@ a mild leak vector, so the admin download above is preferred.
 - **Unknowns / to confirm** — a derived list of the report's own blind spots
   (e.g. premium plugin → license transferability unknown; scan truncated →
   coverage incomplete), for turning into stated assumptions in a quote.
+- **Scoping signals** — page-builder/editor detection (Elementor, Divi, WPBakery,
+  Beaver, Bricks, Oxygen), form plugins, multilingual (WPML/Polylang), ACF
+  field-group **structure** (titles, field counts, types, attached post types —
+  no field values or labels), WooCommerce **counts + gateway/zone names** (no
+  customer/order data), and PHP-vs-WP compatibility (EOL PHP, plugins needing a
+  newer PHP).
+- **Plugins with available updates** — a count, via an optional outbound wp.org
+  request that is **off by default** (the admin page has a checkbox, default on;
+  the REST endpoint stays offline unless `?check_updates=true`).
+
+Migration flags are grouped into stable scoping buckets (Included, Out of scope
+candidates, Risks, Assumptions) so they map cleanly to a quote.
 
 ## Privacy Notes
 

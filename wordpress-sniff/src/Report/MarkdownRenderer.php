@@ -24,20 +24,13 @@ final class MarkdownRenderer {
 			$lines[] = $line;
 		}
 
-		$lines[] = '## Migration flags';
-		$lines[] = '';
-		$lines[] = '| signal | value |';
-		$lines[] = '| --- | --- |';
-		$flags   = $report['migration_flags'] ?? array();
-		ksort( $flags );
-		foreach ( $flags as $signal => $value ) {
-			$rendered = is_bool( $value ) ? ( $value ? 'true' : 'false' ) : (string) $value;
-			$marked   = ( true === $value && $this->isRiskFlag( $signal ) )
-				? '⚠ `' . $signal . '`'
-				: '`' . $signal . '`';
-			$lines[]  = '| ' . $marked . ' | ' . $rendered . ' |';
+		foreach ( $this->migrationFlagsSection( $report ) as $line ) {
+			$lines[] = $line;
 		}
-		$lines[] = '';
+
+		foreach ( $this->scopingSection( $report ) as $line ) {
+			$lines[] = $line;
+		}
 
 		foreach ( $this->pluginsSection( $report ) as $line ) {
 			$lines[] = $line;
@@ -56,6 +49,155 @@ final class MarkdownRenderer {
 		}
 
 		return implode( "\n", $lines ) . "\n";
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function migrationFlagsSection( array $report ): array {
+		$lines   = array();
+		$lines[] = '## Migration flags';
+		$lines[] = '';
+
+		$flags = $report['migration_flags'] ?? array();
+		ksort( $flags );
+
+		// Group flags by category in fixed render order.
+		$categories = array(
+			'included'                => array(),
+			'out_of_scope_candidates' => array(),
+			'risks'                   => array(),
+			'assumptions'             => array(),
+		);
+
+		foreach ( $flags as $signal => $value ) {
+			$cat                           = $this->flagCategory( $signal );
+			$categories[ $cat ][ $signal ] = $value;
+		}
+
+		$headings = array(
+			'included'                => 'Included',
+			'out_of_scope_candidates' => 'Out of scope candidates',
+			'risks'                   => 'Risks',
+			'assumptions'             => 'Assumptions',
+		);
+
+		foreach ( $headings as $cat => $heading ) {
+			$bucket = $categories[ $cat ];
+			if ( empty( $bucket ) ) {
+				continue;
+			}
+			$lines[] = '### ' . $heading;
+			$lines[] = '';
+			$lines[] = '| signal | value |';
+			$lines[] = '| --- | --- |';
+			foreach ( $bucket as $signal => $value ) {
+				$rendered = is_bool( $value ) ? ( $value ? 'true' : 'false' ) : (string) $value;
+				$marked   = ( true === $value && $this->isRiskFlag( $signal ) )
+					? '⚠ `' . $signal . '`'
+					: '`' . $signal . '`';
+				$lines[]  = '| ' . $marked . ' | ' . $rendered . ' |';
+			}
+			$lines[] = '';
+		}
+
+		return $lines;
+	}
+
+	/** @param array<string,mixed> $report @return list<string> */
+	private function scopingSection( array $report ): array {
+		if ( ! isset( $report['scoping'] ) ) {
+			return array();
+		}
+		$scoping = $report['scoping'];
+		$lines   = array();
+		$lines[] = '## Scoping';
+		$lines[] = '';
+
+		// ### Frameworks
+		$frameworks = $scoping['frameworks'] ?? null;
+		if ( ! empty( $frameworks ) ) {
+			$lines[]      = '### Frameworks';
+			$lines[]      = '';
+			$builders     = $frameworks['builders'] ?? array();
+			$forms        = $frameworks['forms'] ?? array();
+			$multilingual = $frameworks['multilingual'] ?? null;
+			if ( ! empty( $builders ) ) {
+				$lines[] = '- Builders: ' . implode( ', ', (array) $builders );
+			}
+			if ( ! empty( $forms ) ) {
+				$lines[] = '- Forms: ' . implode( ', ', (array) $forms );
+			}
+			if ( ! empty( $multilingual ) ) {
+				$lines[] = '- Multilingual: ' . $multilingual;
+			}
+			$lines[] = '';
+		}
+
+		// ### PHP compatibility
+		$php_compat = $scoping['php_compat'] ?? null;
+		if ( ! empty( $php_compat ) ) {
+			$lines[]                 = '### PHP compatibility';
+			$lines[]                 = '';
+			$php_version             = $php_compat['php_version'] ?? '';
+			$php_is_eol              = ! empty( $php_compat['php_is_eol'] );
+			$plugins_requiring_newer = $php_compat['plugins_requiring_newer_php'] ?? array();
+			$eol_marker              = ( $php_is_eol || ! empty( $plugins_requiring_newer ) ) ? '⚠ ' : '';
+			$lines[]                 = '- PHP version: ' . $eol_marker . $php_version;
+			if ( $php_is_eol ) {
+				$lines[] = '- EOL: yes';
+			}
+			if ( ! empty( $plugins_requiring_newer ) ) {
+				$lines[] = '- Plugins requiring newer PHP: ' . implode( ', ', $plugins_requiring_newer );
+			}
+			$lines[] = '';
+		}
+
+		// ### WooCommerce
+		$woocommerce = $scoping['woocommerce'] ?? null;
+		if ( null !== $woocommerce ) {
+			$lines[]  = '### WooCommerce';
+			$lines[]  = '';
+			$lines[]  = '- Products: ' . (int) ( $woocommerce['product_count'] ?? 0 );
+			$lines[]  = '- Orders: ' . (int) ( $woocommerce['order_count'] ?? 0 );
+			$gateways = $woocommerce['gateways'] ?? array();
+			if ( ! empty( $gateways ) ) {
+				$lines[] = '- Gateways: ' . implode( ', ', $gateways );
+			}
+			$shipping_zones = $woocommerce['shipping_zones'] ?? array();
+			if ( ! empty( $shipping_zones ) ) {
+				$lines[] = '- Shipping zones: ' . implode( ', ', $shipping_zones );
+			}
+			$lines[] = '';
+		}
+
+		// ### ACF
+		$acf = $scoping['acf'] ?? null;
+		if ( null !== $acf ) {
+			$lines[]     = '### ACF';
+			$lines[]     = '';
+			$groups      = is_array( $acf ) ? $acf : array();
+			$group_count = count( $groups );
+			$lines[]     = '- Groups: ' . $group_count;
+			foreach ( $groups as $group ) {
+				$lines[] = '  - ' . ( $group['title'] ?? '' )
+					. ' (' . (int) ( $group['field_count'] ?? 0 ) . ' fields)';
+			}
+			$lines[] = '';
+		}
+
+		// ### Updates
+		$updates = $scoping['updates'] ?? null;
+		if ( ! empty( $updates ) ) {
+			$lines[]         = '### Updates';
+			$lines[]         = '';
+			$checked         = ! empty( $updates['checked'] );
+			$available_count = (int) ( $updates['available_count'] ?? 0 );
+			$checked_str     = $checked ? 'yes' : 'no';
+			$lines[]         = '- Checked: ' . $checked_str;
+			$lines[]         = '- Available: ' . $available_count;
+			$lines[]         = '';
+		}
+
+		return $lines;
 	}
 
 	/** @param array<string,mixed> $report @return list<string> */
@@ -224,15 +366,31 @@ final class MarkdownRenderer {
 		);
 	}
 
+	private function flagCategory( string $signal ): string {
+		if ( $this->isRiskFlag( $signal ) ) {
+			return 'risks';
+		}
+		return 'included';
+	}
+
 	/** @param array<string,mixed> $report @return array<string,string> */
 	private function summarySignals( array $report ): array {
+		$targets       = $report['code_metrics']['targets'] ?? array();
+		$premium_count = 0;
+		foreach ( $targets as $target ) {
+			if ( ! empty( $target['commercial'] ) ) {
+				++$premium_count;
+			}
+		}
+
 		return array(
-			'wp_version'     => (string) ( $report['wordpress']['version'] ?? '' ),
-			'php_version'    => (string) ( $report['server']['php_version'] ?? '' ),
-			'db_size'        => (string) ( $report['database']['estimated_size_human'] ?? '' ),
-			'uploads_size'   => (string) ( $report['filesystem']['uploads']['summary']['size_human'] ?? '' ),
-			'active_plugins' => (string) ( $report['plugins']['active_count'] ?? '' ),
-			'active_theme'   => (string) ( $report['themes']['active']['name'] ?? '' ),
+			'wp_version'      => (string) ( $report['wordpress']['version'] ?? '' ),
+			'php_version'     => (string) ( $report['server']['php_version'] ?? '' ),
+			'db_size'         => (string) ( $report['database']['estimated_size_human'] ?? '' ),
+			'uploads_size'    => (string) ( $report['filesystem']['uploads']['summary']['size_human'] ?? '' ),
+			'active_plugins'  => (string) ( $report['plugins']['active_count'] ?? '' ),
+			'active_theme'    => (string) ( $report['themes']['active']['name'] ?? '' ),
+			'premium_plugins' => (string) $premium_count,
 		);
 	}
 }

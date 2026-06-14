@@ -30,8 +30,8 @@ $failures = [];
 
 // 1. Required top-level keys present.
 $required = ['site', 'wordpress', 'server', 'database', 'filesystem',
-    'themes', 'plugins', 'content', 'migration_flags', 'code_metrics', 'unknowns',
-    'boundary', 'warnings'];
+    'themes', 'plugins', 'content', 'migration_flags', 'scoping', 'code_metrics',
+    'unknowns', 'boundary', 'warnings'];
 foreach ($required as $key) {
     if (!array_key_exists($key, $report)) {
         $failures[] = "missing key: {$key}";
@@ -63,6 +63,23 @@ $ipv4Note = in_array('ipv4', $shapes, true) ? ' [note: ipv4-shaped string presen
 // 4. Renderer produced a document with the summary block.
 if (strpos($md, '## Summary') === false) {
     $failures[] = 'rendered markdown missing summary block';
+}
+
+// 6. Scoping section is structurally present, and the wp.org updates check is
+//    OFF by default (the report stays offline unless explicitly requested).
+$scoping = isset($report['scoping']) && is_array($report['scoping']) ? $report['scoping'] : [];
+foreach (['frameworks', 'php_compat', 'acf', 'woocommerce', 'updates'] as $k) {
+    if (!array_key_exists($k, $scoping)) {
+        $failures[] = "scoping missing key: {$k}";
+    }
+}
+if (isset($scoping['updates']['checked']) && $scoping['updates']['checked'] !== false) {
+    $failures[] = 'scoping.updates.checked is not false — report made an outbound call by default';
+}
+foreach (['builders', 'forms', 'multilingual'] as $k) {
+    if (!array_key_exists($k, (array) ($scoping['frameworks'] ?? []))) {
+        $failures[] = "scoping.frameworks missing key: {$k}";
+    }
 }
 
 // 5. CodeMetrics ran over the seeded not-on-wp.org plugin (acme-custom), and its

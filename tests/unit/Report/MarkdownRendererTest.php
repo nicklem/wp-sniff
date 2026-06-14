@@ -56,12 +56,23 @@ final class MarkdownRendererTest extends TestCase
     {
         $md = (new MarkdownRenderer())->render($this->fixture());
         self::assertStringContainsString('## Migration flags', $md);
+        // Each category with flags gets its own table header
         self::assertStringContainsString('| signal | value |', $md);
+        // large_database (false risk) and large_media_library (false risk) go to ### Risks
+        self::assertStringContainsString('### Risks', $md);
         self::assertStringContainsString('| `large_database` | false |', $md);
+        // woocommerce_active goes to ### Included
+        self::assertStringContainsString('### Included', $md);
         self::assertStringContainsString('| `woocommerce_active` | true |', $md);
+        // Risks section comes before Included section (Risks is category 3, Included is 1 — but
+        // actually Included renders first per the fixed category order).
+        $posIncluded = strpos($md, '### Included');
+        $posRisks = strpos($md, '### Risks');
+        self::assertLessThan($posRisks, $posIncluded);
+        // Within Risks, ksort: large_database before large_media_library
         $posLarge = strpos($md, '`large_database`');
-        $posWoo = strpos($md, '`woocommerce_active`');
-        self::assertLessThan($posWoo, $posLarge);
+        $posLargeMedia = strpos($md, '`large_media_library`');
+        self::assertLessThan($posLargeMedia, $posLarge);
     }
 
     public function test_true_risk_flags_get_warning_marker(): void
@@ -69,6 +80,21 @@ final class MarkdownRendererTest extends TestCase
         $report = $this->fixture();
         $report['migration_flags']['large_database'] = true;
         $md = (new MarkdownRenderer())->render($report);
+        // large_database is a risk flag: when true it gets ⚠ marker, under ### Risks
+        self::assertStringContainsString('### Risks', $md);
+        self::assertStringContainsString('| ⚠ `large_database` | true |', $md);
+        // woocommerce_active is not a risk flag: goes under ### Included, no ⚠
+        self::assertStringContainsString('### Included', $md);
+        self::assertStringContainsString('| `woocommerce_active` | true |', $md);
+    }
+
+    public function test_flags_grouped_into_buckets(): void
+    {
+        $report = $this->fixture();
+        $report['migration_flags'] = array('large_database' => true, 'woocommerce_active' => true);
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('### Risks', $md);
+        self::assertStringContainsString('### Included', $md);
         self::assertStringContainsString('| ⚠ `large_database` | true |', $md);
         self::assertStringContainsString('| `woocommerce_active` | true |', $md);
     }
@@ -173,4 +199,65 @@ final class MarkdownRendererTest extends TestCase
         self::assertStringNotContainsString('## Custom code', $md);
         self::assertStringNotContainsString('## External integrations', $md);
     }
+
+    public function test_summary_includes_premium_count(): void
+    {
+        $report = $this->fixture();
+        $report['code_metrics'] = array('surface_count' => 2, 'targets' => array(
+            'a' => array('commercial' => true),
+            'b' => array('commercial' => false),
+        ));
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('`premium_plugins`: 1', $md);
+    }
+
+    public function test_scoping_section_renders_frameworks_and_compat(): void
+    {
+        $report = $this->fixture();
+        $report['scoping'] = array(
+            'frameworks' => array('builders' => array('elementor'), 'forms' => array('contact_form_7'), 'multilingual' => 'wpml'),
+            'php_compat' => array('php_version' => '7.4.33', 'php_is_eol' => true, 'plugins_requiring_newer_php' => array('Foo')),
+            'acf' => null,
+            'woocommerce' => array('product_count' => 120, 'order_count' => 3400, 'gateways' => array('PayPal', 'Stripe'), 'shipping_zones' => array('EU')),
+            'updates' => array('checked' => true, 'available_count' => 5),
+        );
+        $md = (new MarkdownRenderer())->render($report);
+        self::assertStringContainsString('## Scoping', $md);
+        self::assertStringContainsString('elementor', $md);
+        self::assertStringContainsString('contact_form_7', $md);
+        self::assertStringContainsString('wpml', $md);
+        self::assertStringContainsString('WooCommerce', $md);
+        self::assertStringContainsString('120', $md);          // product count
+        self::assertStringContainsString('PayPal', $md);       // gateway name
+        self::assertStringContainsString('⚠', $md);            // EOL PHP flagged
+        self::assertStringContainsString('5', $md);            // updates available
+    }
+
+    public function test_scoping_section_omitted_when_absent(): void
+    {
+        $md = (new MarkdownRenderer())->render($this->fixture());
+        self::assertStringNotContainsString('## Scoping', $md);
+    }
+
+	public function test_scoping_acf_renders_group_titles_and_counts(): void
+	{
+		$report = $this->fixture();
+		$report['scoping'] = array(
+			'frameworks' => array('builders' => array(), 'forms' => array(), 'multilingual' => null),
+			'php_compat' => array('php_version' => '8.2.0', 'php_is_eol' => false, 'plugins_requiring_newer_php' => array()),
+			'acf' => array(
+				array('title' => 'Hero Fields', 'field_count' => 4, 'field_types' => array('image', 'text'), 'post_types' => array('page')),
+				array('title' => 'SEO Meta', 'field_count' => 2, 'field_types' => array('text'), 'post_types' => array('post', 'page')),
+			),
+			'woocommerce' => null,
+			'updates' => array('checked' => false, 'available_count' => 0),
+		);
+		$md = (new MarkdownRenderer())->render($report);
+		self::assertStringContainsString('### ACF', $md);
+		self::assertStringContainsString('Hero Fields', $md);
+		self::assertStringContainsString('SEO Meta', $md);
+		self::assertStringContainsString('4', $md); // Hero field count
+		// group count reflects the list length
+		self::assertStringContainsString('2', $md); // 2 groups / SEO field count
+	}
 }

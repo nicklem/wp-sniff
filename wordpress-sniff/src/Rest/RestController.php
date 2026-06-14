@@ -21,10 +21,16 @@ final class RestController {
 				'callback'            => array( $this, 'report' ),
 				'permission_callback' => array( $this, 'permission' ),
 				'args'                => array(
-					'token' => array(
+					'token'         => array(
 						'type'              => 'string',
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_text_field',
+					),
+					'check_updates' => array(
+						'type'              => 'boolean',
+						'required'          => false,
+						'default'           => false,
+						'sanitize_callback' => 'rest_sanitize_boolean',
 					),
 				),
 			)
@@ -60,10 +66,12 @@ final class RestController {
 	}
 
 	/**
+	 * @param WP_REST_Request $request
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function report() {
-		$response = rest_ensure_response( ( new Collector() )->collect() );
+	public function report( WP_REST_Request $request ) {
+		$check_updates = (bool) $request->get_param( 'check_updates' );
+		$response      = rest_ensure_response( ( new Collector() )->collect( array( 'check_updates' => $check_updates ) ) );
 		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
 		$response->header( 'Pragma', 'no-cache' );
 		$response->header( 'X-Robots-Tag', 'noindex, nofollow, noarchive' );
